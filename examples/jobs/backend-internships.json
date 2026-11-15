@@ -1,0 +1,21 @@
+{
+  "note": "SYNTHETIC job descriptions for testing. Not verified live vacancies.",
+  "jobs": [
+    {
+      "id": "job-001",
+      "title": "Backend Software Engineer Intern",
+      "company": "Example Company",
+      "description": "Build backend APIs, work with relational databases, implement automated testing, and understand caching and distributed systems.",
+      "source_url": null,
+      "synthetic": true
+    },
+    {
+      "id": "job-002",
+      "title": "Software Engineering Intern",
+      "company": "Example Company 2",
+      "description": "Develop scalable services using TypeScript, PostgreSQL, Redis, Docker and CI/CD.",
+      "source_url": null,
+      "synthetic": true
+    }
+  ]
+}

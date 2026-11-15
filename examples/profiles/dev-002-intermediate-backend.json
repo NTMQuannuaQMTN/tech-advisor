@@ -1,0 +1,33 @@
+{
+  "id": "dev-002",
+  "synthetic": true,
+  "education_level": "bsc_cs_graduate_2_years_experience",
+  "target_roles": ["Backend Engineer", "Platform Engineer"],
+  "skills": [
+    { "name": "Go", "self_assessed_level": "intermediate" },
+    { "name": "Python", "self_assessed_level": "advanced" },
+    { "name": "PostgreSQL", "self_assessed_level": "intermediate" },
+    { "name": "Docker", "self_assessed_level": "intermediate" },
+    { "name": "AWS", "self_assessed_level": "beginner" }
+  ],
+  "existing_projects": [
+    {
+      "name": "Inventory Service",
+      "description": "Django REST service for a small retail inventory system, deployed on a single VM.",
+      "technologies": ["Python", "Django", "PostgreSQL", "Docker"],
+      "evidence": ["Wrote database migrations for a 15-table schema", "Added pytest suite with about 120 tests", "Containerized with docker-compose"],
+      "repository_url": null
+    },
+    {
+      "name": "URL Shortener in Go",
+      "description": "HTTP service that shortens URLs, stores them in PostgreSQL and caches hot keys in memory.",
+      "technologies": ["Go", "PostgreSQL"],
+      "evidence": ["Implemented an LRU cache for hot keys", "Load-tested locally with k6"],
+      "repository_url": null
+    }
+  ],
+  "interests": ["Observability", "Reliability engineering", "Developer tooling"],
+  "available_hours_per_week": 6,
+  "project_duration_weeks": 8,
+  "constraints": ["Full-time job; evenings only", "Prefer free-tier or local infrastructure"]
+}

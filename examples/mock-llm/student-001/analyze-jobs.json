@@ -1,0 +1,98 @@
+{
+  "requirements": [
+    {
+      "id": "req-1",
+      "name": "Backend API / service development",
+      "category": "practical_capability",
+      "requirement_type": "explicit",
+      "evidence": [
+        { "job_id": "job-001", "excerpt": "Build backend APIs" },
+        { "job_id": "job-002", "excerpt": "Develop scalable services" }
+      ],
+      "normalization_note": "Treated 'backend APIs' (job-001) and 'services' (job-002) as the same capability."
+    },
+    {
+      "id": "req-2",
+      "name": "Relational databases (PostgreSQL)",
+      "category": "technical_skill",
+      "requirement_type": "explicit",
+      "evidence": [
+        { "job_id": "job-001", "excerpt": "work with relational databases" },
+        { "job_id": "job-002", "excerpt": "PostgreSQL" }
+      ],
+      "normalization_note": "job-001 does not name a database; job-002 names PostgreSQL."
+    },
+    {
+      "id": "req-3",
+      "name": "Automated testing",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-001", "excerpt": "implement automated testing" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-4",
+      "name": "Caching",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-001", "excerpt": "understand caching" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-5",
+      "name": "Redis",
+      "category": "tool_or_framework",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-002", "excerpt": "Redis" }],
+      "normalization_note": "Kept separate from 'Caching': job-002 names the tool without stating its use."
+    },
+    {
+      "id": "req-6",
+      "name": "Distributed systems fundamentals",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-001", "excerpt": "understand caching and distributed systems" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-7",
+      "name": "TypeScript",
+      "category": "technical_skill",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-002", "excerpt": "TypeScript" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-8",
+      "name": "Docker",
+      "category": "tool_or_framework",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-002", "excerpt": "Docker" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-9",
+      "name": "CI/CD",
+      "category": "practical_capability",
+      "requirement_type": "explicit",
+      "evidence": [{ "job_id": "job-002", "excerpt": "CI/CD" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-10",
+      "name": "Designing for scalability",
+      "category": "engineering_concept",
+      "requirement_type": "inferred",
+      "evidence": [{ "job_id": "job-002", "excerpt": "scalable services" }],
+      "normalization_note": null
+    },
+    {
+      "id": "req-11",
+      "name": "Kubernetes",
+      "category": "tool_or_framework",
+      "requirement_type": "inferred",
+      "evidence": [{ "job_id": "job-002", "excerpt": "container orchestration with Kubernetes" }],
+      "normalization_note": "FIXTURE NOTE: deliberately hallucinated excerpt; post-processing must drop this requirement."
+    }
+  ]
+}

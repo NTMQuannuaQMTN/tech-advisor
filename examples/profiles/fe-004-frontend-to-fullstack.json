@@ -1,0 +1,33 @@
+{
+  "id": "fe-004",
+  "synthetic": true,
+  "education_level": "bootcamp_graduate_1_year_frontend_experience",
+  "target_roles": ["Full-Stack Developer"],
+  "skills": [
+    { "name": "JavaScript", "self_assessed_level": "advanced" },
+    { "name": "React", "self_assessed_level": "advanced" },
+    { "name": "TypeScript", "self_assessed_level": "intermediate" },
+    { "name": "CSS", "self_assessed_level": "advanced" },
+    { "name": "Node.js", "self_assessed_level": "beginner" }
+  ],
+  "existing_projects": [
+    {
+      "name": "Recipe Finder",
+      "description": "React single-page app that queries a public recipe API with search filters and favorites stored in localStorage.",
+      "technologies": ["React", "TypeScript", "Vite"],
+      "evidence": ["Built reusable component library", "Added Playwright end-to-end tests"],
+      "repository_url": null
+    },
+    {
+      "name": "Company Dashboard (work project, description only)",
+      "description": "Internal analytics dashboard built at work with React and a charting library, consuming an existing REST API.",
+      "technologies": ["React", "Redux", "Recharts"],
+      "evidence": ["Implemented role-based UI visibility"],
+      "repository_url": null
+    }
+  ],
+  "interests": ["Developer experience", "Real-time collaboration"],
+  "available_hours_per_week": 7,
+  "project_duration_weeks": 6,
+  "constraints": ["Cannot share work code publicly", "Limited cloud budget"]
+}

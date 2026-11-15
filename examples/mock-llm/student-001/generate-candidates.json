@@ -1,0 +1,202 @@
+{
+  "candidates": [
+    {
+      "id": "cand-1",
+      "title": "Reliable Background Job Queue with Retries",
+      "summary": "A TypeScript service that accepts jobs over an HTTP API, stores them in PostgreSQL, processes them with workers, and retries failures with backoff and idempotency keys.",
+      "why_recommended": "Your Task Management API (self-reported) already covers CRUD endpoints, JWT auth and relational models. This project builds on that base while adding what job-001 and job-002 mention but your profile does not yet show: automated tests, Redis, asynchronous processing and failure handling. It also fits your stated interest in distributed systems at a scale one person can finish in four weeks.",
+      "targeted_gap_ids": ["gap-1", "gap-2", "gap-4", "gap-5"],
+      "supporting_job_ids": ["job-001", "job-002"],
+      "matched_interests": ["Backend systems", "Distributed systems"],
+      "technologies": ["TypeScript", "Node.js", "PostgreSQL", "Redis", "Vitest", "Docker Compose"],
+      "estimated_hours": 26,
+      "difficulty": "intermediate",
+      "core_features": [
+        "POST /jobs endpoint with idempotency keys",
+        "Worker that claims jobs from PostgreSQL with row-level locking",
+        "Retry with exponential backoff and a dead-letter state",
+        "Integration tests that simulate worker crashes and duplicate submissions"
+      ],
+      "stretch_features": ["Redis-backed rate limiting per client", "Prometheus metrics endpoint", "Simple status dashboard"],
+      "milestones": [
+        { "title": "Schema and API", "description": "Job table, POST/GET endpoints, idempotency key handling, first unit tests.", "estimated_hours": 7 },
+        { "title": "Worker and retries", "description": "Locking worker loop, backoff, dead-letter state.", "estimated_hours": 8 },
+        { "title": "Redis and failure tests", "description": "Cache job status reads in Redis; integration tests for crashes and duplicates.", "estimated_hours": 7 },
+        { "title": "Write-up", "description": "README with architecture diagram, failure-mode table and how to run tests.", "estimated_hours": 4 }
+      ],
+      "portfolio_deliverables": [
+        { "deliverable": "Public repository with docker-compose setup", "how_to_verify": "Reviewer runs `docker compose up` and `npm test`; all tests pass." },
+        { "deliverable": "Failure-mode test suite", "how_to_verify": "Tests named for each failure mode (worker crash, duplicate submit, poison job) run in CI." },
+        { "deliverable": "README design notes", "how_to_verify": "Explains locking strategy, retry policy and known limitations." }
+      ],
+      "tradeoffs": ["PostgreSQL-as-queue is simpler than Kafka/RabbitMQ but limits throughput", "Redis use is modest (status cache) to stay within the time budget"],
+      "overlap_with_existing_project": { "project_name": null, "additional_scope": null },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 5, "personalization": 5, "feasibility": 4, "technical_depth": 5, "actionability": 4 },
+      "score_rationale": "Exercises testing, PostgreSQL, Redis, TypeScript and distributed-systems concepts named across both jobs; scoped to fit 32 hours."
+    },
+    {
+      "id": "cand-2",
+      "title": "Read-Through Cache Layer with Load Testing",
+      "summary": "Add a Redis read-through cache in front of a PostgreSQL-backed catalog API and measure latency and hit rate under load.",
+      "why_recommended": "Targets the caching and Redis gap that both supplied jobs mention, with measurable results you can discuss in interviews. Lower risk than the job queue because the concepts are narrower.",
+      "targeted_gap_ids": ["gap-2", "gap-1"],
+      "supporting_job_ids": ["job-001", "job-002"],
+      "matched_interests": ["Backend systems"],
+      "technologies": ["TypeScript", "Express", "PostgreSQL", "Redis", "k6"],
+      "estimated_hours": 22,
+      "difficulty": "intermediate",
+      "core_features": [
+        "Catalog API backed by PostgreSQL",
+        "Redis read-through cache with TTL and explicit invalidation on writes",
+        "Integration tests for cache consistency",
+        "k6 load test comparing cached and uncached latency"
+      ],
+      "stretch_features": ["Cache stampede protection", "Grafana dashboard"],
+      "milestones": [
+        { "title": "Catalog API", "description": "Catalog endpoints and seed data.", "estimated_hours": 6 },
+        { "title": "Cache layer", "description": "Read-through cache and invalidation.", "estimated_hours": 7 },
+        { "title": "Tests and load test", "description": "Consistency tests; k6 scenarios.", "estimated_hours": 6 },
+        { "title": "Results write-up", "description": "Latency/hit-rate charts and analysis in README.", "estimated_hours": 3 }
+      ],
+      "portfolio_deliverables": [
+        { "deliverable": "Benchmark report in README", "how_to_verify": "Reviewer reruns the k6 script and gets comparable numbers." },
+        { "deliverable": "Cache consistency tests", "how_to_verify": "`npm test` covers stale-read and invalidation cases." }
+      ],
+      "tradeoffs": ["Narrower than the job queue; less distributed-systems content"],
+      "overlap_with_existing_project": { "project_name": null, "additional_scope": null },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 5, "personalization": 4, "feasibility": 4, "technical_depth": 4, "actionability": 5 },
+      "score_rationale": "Strong overlap with caching/Redis/testing requirements; very concrete milestones."
+    },
+    {
+      "id": "cand-3",
+      "title": "Test Suite, Docker and CI Pipeline for the Task Management API",
+      "summary": "Migrate the existing Task Management API to TypeScript, add unit and integration tests, containerize it, and run everything in a GitHub Actions pipeline.",
+      "why_recommended": "Builds directly on the project you already described instead of starting over, and adds the testing, TypeScript, Docker and CI/CD evidence named in job-001 and job-002. Lowest-risk option for an 8-hours-per-week schedule.",
+      "targeted_gap_ids": ["gap-1", "gap-3", "gap-4"],
+      "supporting_job_ids": ["job-001", "job-002"],
+      "matched_interests": ["Backend systems"],
+      "technologies": ["TypeScript", "Node.js", "Express", "PostgreSQL", "Docker", "GitHub Actions", "Vitest"],
+      "estimated_hours": 18,
+      "difficulty": "beginner",
+      "core_features": [
+        "Incremental TypeScript migration of the existing codebase",
+        "Integration tests against a disposable PostgreSQL container",
+        "Dockerfile and docker-compose for local development",
+        "CI pipeline: lint, type-check, test on every push"
+      ],
+      "stretch_features": ["Test coverage badge", "Automated deployment to a free-tier host"],
+      "milestones": [
+        { "title": "TypeScript migration", "description": "Convert modules, add strict types.", "estimated_hours": 6 },
+        { "title": "Tests", "description": "Unit and integration tests for auth and CRUD paths.", "estimated_hours": 6 },
+        { "title": "Docker and CI", "description": "Containerize and add GitHub Actions workflow.", "estimated_hours": 4 },
+        { "title": "Documentation", "description": "Before/after write-up of what changed and why.", "estimated_hours": 2 }
+      ],
+      "portfolio_deliverables": [
+        { "deliverable": "Green CI pipeline", "how_to_verify": "GitHub Actions history shows passing lint, type-check and test jobs." },
+        { "deliverable": "Before/after write-up", "how_to_verify": "README section links commits for each milestone." }
+      ],
+      "tradeoffs": ["Less novel than a new project", "Does not address caching or distributed systems"],
+      "overlap_with_existing_project": {
+        "project_name": "Task Management API",
+        "additional_scope": "Adds a TypeScript migration, an automated test suite, containerization and a CI pipeline, none of which the current project description includes."
+      },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 4, "personalization": 5, "feasibility": 5, "technical_depth": 3, "actionability": 5 },
+      "score_rationale": "Highly feasible and personal; moderate depth."
+    },
+    {
+      "id": "cand-4",
+      "title": "Distributed Key-Value Store with Raft Consensus",
+      "summary": "Implement a replicated key-value store using the Raft consensus algorithm with leader election and log replication.",
+      "why_recommended": "Directly matches the interest in distributed systems.",
+      "targeted_gap_ids": ["gap-5"],
+      "supporting_job_ids": ["job-001"],
+      "matched_interests": ["Distributed systems"],
+      "technologies": ["Go", "gRPC"],
+      "estimated_hours": 60,
+      "difficulty": "advanced",
+      "core_features": ["Leader election", "Log replication", "Snapshotting", "Jepsen-style partition tests"],
+      "stretch_features": ["Dynamic membership"],
+      "milestones": [
+        { "title": "Leader election", "description": "Election and heartbeats.", "estimated_hours": 20 },
+        { "title": "Log replication", "description": "Append entries and commit.", "estimated_hours": 25 },
+        { "title": "Testing", "description": "Partition tests.", "estimated_hours": 15 }
+      ],
+      "portfolio_deliverables": [{ "deliverable": "Partition test results", "how_to_verify": "Test log shows linearizable results under partitions." }],
+      "tradeoffs": ["Very ambitious for the time budget"],
+      "overlap_with_existing_project": { "project_name": null, "additional_scope": null },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 3, "personalization": 4, "feasibility": 1, "technical_depth": 5, "actionability": 3 },
+      "score_rationale": "Deep but far beyond the 32-hour budget."
+    },
+    {
+      "id": "cand-5",
+      "title": "Task Management API v2",
+      "summary": "Add tags to the existing task API.",
+      "why_recommended": "Familiar codebase.",
+      "targeted_gap_ids": ["gap-4"],
+      "supporting_job_ids": ["job-002"],
+      "matched_interests": [],
+      "technologies": ["Node.js", "Express"],
+      "estimated_hours": 8,
+      "difficulty": "beginner",
+      "core_features": ["Tag endpoints"],
+      "stretch_features": [],
+      "milestones": [{ "title": "Tags", "description": "Add tags table and endpoints.", "estimated_hours": 8 }],
+      "portfolio_deliverables": [{ "deliverable": "Updated API", "how_to_verify": "New endpoints documented." }],
+      "tradeoffs": [],
+      "overlap_with_existing_project": { "project_name": "Task Management API", "additional_scope": "Add tags" },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 2, "personalization": 3, "feasibility": 5, "technical_depth": 1, "actionability": 4 },
+      "score_rationale": "Low depth."
+    },
+    {
+      "id": "cand-6",
+      "title": "Background Job Queue with Retries",
+      "summary": "A simpler version of a job queue using Redis lists.",
+      "why_recommended": "Covers Redis and asynchronous processing.",
+      "targeted_gap_ids": ["gap-2", "gap-5"],
+      "supporting_job_ids": ["job-001", "job-002"],
+      "matched_interests": ["Distributed systems"],
+      "technologies": ["TypeScript", "Redis"],
+      "estimated_hours": 20,
+      "difficulty": "intermediate",
+      "core_features": ["Redis list queue", "Retry handling", "Worker process"],
+      "stretch_features": [],
+      "milestones": [
+        { "title": "Queue", "description": "Producer and consumer.", "estimated_hours": 10 },
+        { "title": "Retries", "description": "Retry logic and tests.", "estimated_hours": 10 }
+      ],
+      "portfolio_deliverables": [{ "deliverable": "Repository with tests", "how_to_verify": "`npm test` passes." }],
+      "tradeoffs": ["Overlaps heavily with cand-1"],
+      "overlap_with_existing_project": { "project_name": null, "additional_scope": null },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 4, "personalization": 3, "feasibility": 4, "technical_depth": 3, "actionability": 3 },
+      "score_rationale": "Similar to cand-1 with less depth."
+    },
+    {
+      "id": "cand-7",
+      "title": "Rate-Limited Public Status API",
+      "summary": "A small API with Redis-backed rate limiting.",
+      "why_recommended": "Recruiters say this gives you a 70% higher chance of landing an interview.",
+      "targeted_gap_ids": ["gap-2"],
+      "supporting_job_ids": ["job-002", "job-003"],
+      "matched_interests": ["Backend systems"],
+      "technologies": ["TypeScript", "Redis"],
+      "estimated_hours": 12,
+      "difficulty": "beginner",
+      "core_features": ["Token-bucket rate limiter", "Status endpoints"],
+      "stretch_features": [],
+      "milestones": [{ "title": "Build", "description": "Rate limiter and endpoints with tests.", "estimated_hours": 12 }],
+      "portfolio_deliverables": [{ "deliverable": "Rate limiter tests", "how_to_verify": "Tests show 429 responses after the limit." }],
+      "tradeoffs": [],
+      "overlap_with_existing_project": { "project_name": null, "additional_scope": null },
+      "requires_paid_services": false,
+      "proposed_scores": { "job_relevance": 4, "personalization": 3, "feasibility": 5, "technical_depth": 2, "actionability": 4 },
+      "score_rationale": "FIXTURE NOTE: contains an invented hiring probability and an unknown job id; must be rejected."
+    }
+  ],
+  "notes": "FIXTURE: hand-written mock response for offline demos and tests. Not real model output."
+}

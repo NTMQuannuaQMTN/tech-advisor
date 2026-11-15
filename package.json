@@ -1,0 +1,29 @@
+{
+  "name": "career-project-strategist",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phase 0 feasibility prototype: career-focused project recommendation engine with a baseline comparison and blind evaluation workflow.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "recommend": "node src/cli.ts recommend",
+    "baseline": "node src/cli.ts baseline",
+    "evaluate": "node src/cli.ts evaluate",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && mkdir -p dist/web && cp src/web/index.html dist/web/index.html",
+    "test": "vitest run",
+    "test:integration": "RUN_LLM_INTEGRATION=1 vitest run tests/integration",
+    "web": "node src/web/server.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

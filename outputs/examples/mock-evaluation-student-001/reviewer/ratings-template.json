@@ -1,0 +1,31 @@
+{
+  "packet_id": "pkt-student-001-88de54e4",
+  "reviewer_id": "",
+  "evaluator_type": "human",
+  "ratings": {
+    "A": {
+      "job_relevance": null,
+      "personalization": null,
+      "feasibility": null,
+      "technical_depth": null,
+      "actionability": null,
+      "evidence_traceability": null,
+      "duplicate_recommendations": null,
+      "unsupported_claims": null,
+      "notes": ""
+    },
+    "B": {
+      "job_relevance": null,
+      "personalization": null,
+      "feasibility": null,
+      "technical_depth": null,
+      "actionability": null,
+      "evidence_traceability": null,
+      "duplicate_recommendations": null,
+      "unsupported_claims": null,
+      "notes": ""
+    }
+  },
+  "overall_preference": null,
+  "notes": ""
+}

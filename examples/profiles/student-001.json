@@ -1,0 +1,23 @@
+{
+  "id": "student-001",
+  "synthetic": true,
+  "education_level": "year_2_cs",
+  "target_roles": ["Backend Software Engineer Intern"],
+  "skills": [
+    { "name": "TypeScript", "self_assessed_level": "intermediate" },
+    { "name": "PostgreSQL", "self_assessed_level": "beginner" }
+  ],
+  "existing_projects": [
+    {
+      "name": "Task Management API",
+      "description": "REST API with authentication and CRUD functionality",
+      "technologies": ["Node.js", "Express", "PostgreSQL"],
+      "evidence": ["Implemented JWT authentication", "Created relational database models"],
+      "repository_url": null
+    }
+  ],
+  "interests": ["Backend systems", "Distributed systems"],
+  "available_hours_per_week": 8,
+  "project_duration_weeks": 4,
+  "constraints": ["Limited cloud budget", "Must be feasible individually"]
+}

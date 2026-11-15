@@ -1,0 +1,26 @@
+{
+  "id": "ml-003",
+  "synthetic": true,
+  "education_level": "year_3_data_science",
+  "target_roles": ["Machine Learning Engineer Intern"],
+  "skills": [
+    { "name": "Python", "self_assessed_level": "intermediate" },
+    { "name": "pandas", "self_assessed_level": "intermediate" },
+    { "name": "scikit-learn", "self_assessed_level": "intermediate" },
+    { "name": "PyTorch", "self_assessed_level": "beginner" },
+    { "name": "SQL", "self_assessed_level": "beginner" }
+  ],
+  "existing_projects": [
+    {
+      "name": "House Price Prediction Notebook",
+      "description": "Jupyter notebook comparing linear regression and gradient boosting on a public housing dataset.",
+      "technologies": ["Python", "pandas", "scikit-learn"],
+      "evidence": ["Feature engineering and cross-validation", "Reported RMSE for each model"],
+      "repository_url": null
+    }
+  ],
+  "interests": ["Natural language processing", "Model deployment"],
+  "available_hours_per_week": 10,
+  "project_duration_weeks": 6,
+  "constraints": ["No paid GPU access", "Laptop with 16GB RAM"]
+}

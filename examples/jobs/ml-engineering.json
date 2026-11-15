@@ -1,0 +1,21 @@
+{
+  "note": "SYNTHETIC job descriptions for testing. Not verified live vacancies.",
+  "jobs": [
+    {
+      "id": "ml-201",
+      "title": "Machine Learning Engineer Intern",
+      "company": "Synthetic Health Analytics",
+      "description": "Train and evaluate NLP models with PyTorch and Hugging Face Transformers. Build reproducible training pipelines with experiment tracking. Package models behind a REST API and write unit tests for data preprocessing code.",
+      "source_url": null,
+      "synthetic": true
+    },
+    {
+      "id": "ml-202",
+      "title": "ML Platform Intern",
+      "company": "Synthetic Retail AI",
+      "description": "Help deploy and monitor machine learning models in production. Work with Docker, model versioning, data validation, and monitoring for data drift. Strong Python and SQL required.",
+      "source_url": null,
+      "synthetic": true
+    }
+  ]
+}

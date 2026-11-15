@@ -1,0 +1,789 @@
+{
+  "schema_version": "1",
+  "generator": "structured",
+  "mode": "mock",
+  "model": "claude-opus-5-5",
+  "profile_id": "student-001",
+  "synthetic_input": true,
+  "target_roles": [
+    "Backend Software Engineer Intern"
+  ],
+  "time_budget": {
+    "hours_per_week": 8,
+    "weeks": 4,
+    "total_hours": 32
+  },
+  "experience_band": "intermediate",
+  "profile_summary": {
+    "strengths": [
+      "REST API development (described in user-provided project: Task Management API; not independently verified)",
+      "Relational data modeling (described in user-provided project: Task Management API; not independently verified)"
+    ],
+    "potential_gaps": [
+      "gap-2: Caching with Redis (not evidenced; priority high; confidence medium)",
+      "gap-1: Automated testing of backend services (not evidenced; priority high; confidence medium)",
+      "gap-4: TypeScript used in a backend project (claimed only; priority medium; confidence medium)",
+      "gap-3: Containerization and CI/CD (not evidenced; priority medium; confidence medium)",
+      "gap-5: Distributed systems fundamentals (asynchronous processing, failure handling) (not evidenced; priority medium; confidence low)"
+    ],
+    "uncertainties": [
+      "No repository link is provided, so code quality and testing practices cannot be assessed.",
+      "Depth of PostgreSQL experience beyond basic models is unclear (self-assessed beginner).",
+      "It is not stated whether TypeScript was used in any project."
+    ]
+  },
+  "job_analysis": [
+    {
+      "id": "req-1",
+      "name": "Backend API / service development",
+      "category": "practical_capability",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "coverage": "2 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "Build backend APIs"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "Develop scalable services"
+        }
+      ],
+      "normalization_note": "Treated 'backend APIs' (job-001) and 'services' (job-002) as the same capability."
+    },
+    {
+      "id": "req-2",
+      "name": "Relational databases (PostgreSQL)",
+      "category": "technical_skill",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "coverage": "2 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "work with relational databases"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "PostgreSQL"
+        }
+      ],
+      "normalization_note": "job-001 does not name a database; job-002 names PostgreSQL."
+    },
+    {
+      "id": "req-3",
+      "name": "Automated testing",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-001"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "implement automated testing"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-4",
+      "name": "Caching",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-001"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "understand caching"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-5",
+      "name": "Redis",
+      "category": "tool_or_framework",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "Redis"
+        }
+      ],
+      "normalization_note": "Kept separate from 'Caching': job-002 names the tool without stating its use."
+    },
+    {
+      "id": "req-6",
+      "name": "Distributed systems fundamentals",
+      "category": "engineering_concept",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-001"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "understand caching and distributed systems"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-7",
+      "name": "TypeScript",
+      "category": "technical_skill",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "TypeScript"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-8",
+      "name": "Docker",
+      "category": "tool_or_framework",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "Docker"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-9",
+      "name": "CI/CD",
+      "category": "practical_capability",
+      "requirement_type": "explicit",
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "CI/CD"
+        }
+      ],
+      "normalization_note": null
+    },
+    {
+      "id": "req-10",
+      "name": "Designing for scalability",
+      "category": "engineering_concept",
+      "requirement_type": "inferred",
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "coverage": "1 of 2 supplied job description(s)",
+      "evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "scalable services"
+        }
+      ],
+      "normalization_note": null
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "REST API development",
+      "requirement_ids": [
+        "req-1"
+      ],
+      "status": "demonstrated_from_user_description",
+      "profile_evidence": [
+        {
+          "source": "project",
+          "source_name": "Task Management API",
+          "excerpt": "REST API with authentication and CRUD functionality"
+        }
+      ],
+      "note": "Described by the user; no repository link to inspect."
+    },
+    {
+      "name": "Relational data modeling",
+      "requirement_ids": [
+        "req-2"
+      ],
+      "status": "demonstrated_from_user_description",
+      "profile_evidence": [
+        {
+          "source": "project",
+          "source_name": "Task Management API",
+          "excerpt": "Created relational database models"
+        },
+        {
+          "source": "skill",
+          "source_name": "PostgreSQL",
+          "excerpt": "PostgreSQL"
+        }
+      ],
+      "note": "Self-assessed as beginner in PostgreSQL."
+    },
+    {
+      "name": "TypeScript",
+      "requirement_ids": [
+        "req-7"
+      ],
+      "status": "claimed_only",
+      "profile_evidence": [
+        {
+          "source": "skill",
+          "source_name": "TypeScript",
+          "excerpt": "TypeScript"
+        }
+      ],
+      "note": "The Task Management API lists Node.js and Express but not TypeScript."
+    },
+    {
+      "name": "Automated testing",
+      "requirement_ids": [
+        "req-3"
+      ],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": "No project mentions tests."
+    },
+    {
+      "name": "Caching / Redis",
+      "requirement_ids": [
+        "req-4",
+        "req-5"
+      ],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": null
+    },
+    {
+      "name": "Distributed systems",
+      "requirement_ids": [
+        "req-6"
+      ],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": "Listed as an interest, not as a skill or project."
+    },
+    {
+      "name": "Docker",
+      "requirement_ids": [
+        "req-8"
+      ],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": "FIXTURE NOTE: deliberately unsupported excerpt; post-processing must downgrade this status."
+    },
+    {
+      "name": "CI/CD",
+      "requirement_ids": [
+        "req-9"
+      ],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": null
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-2",
+      "capability": "Caching with Redis",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-4",
+        "req-5"
+      ],
+      "relevant_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "understand caching"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "Redis"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-001 mentions understanding caching and job-002 lists Redis; the profile mentions neither."
+    },
+    {
+      "id": "gap-1",
+      "capability": "Automated testing of backend services",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-3"
+      ],
+      "relevant_job_ids": [
+        "job-001"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "implement automated testing"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-001 explicitly asks candidates to implement automated testing, and none of the described projects mention tests."
+    },
+    {
+      "id": "gap-4",
+      "capability": "TypeScript used in a backend project",
+      "classification": "claimed_only",
+      "confidence": "medium",
+      "priority": "medium",
+      "requirement_ids": [
+        "req-7",
+        "req-1"
+      ],
+      "relevant_job_ids": [
+        "job-002",
+        "job-001"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "TypeScript"
+        },
+        {
+          "job_id": "job-001",
+          "excerpt": "Build backend APIs"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "Develop scalable services"
+        }
+      ],
+      "existing_profile_evidence": [
+        "TypeScript self-assessed as intermediate"
+      ],
+      "why_it_matters": "job-002 names TypeScript; the user's only described backend project lists Node.js and Express without TypeScript."
+    },
+    {
+      "id": "gap-3",
+      "capability": "Containerization and CI/CD",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "medium",
+      "requirement_ids": [
+        "req-8",
+        "req-9"
+      ],
+      "relevant_job_ids": [
+        "job-002"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "job-002",
+          "excerpt": "Docker"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "CI/CD"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-002 lists Docker and CI/CD among the tools used to develop its services."
+    },
+    {
+      "id": "gap-5",
+      "capability": "Distributed systems fundamentals (asynchronous processing, failure handling)",
+      "classification": "not_evidenced",
+      "confidence": "low",
+      "priority": "medium",
+      "requirement_ids": [
+        "req-6",
+        "req-10"
+      ],
+      "relevant_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "job-001",
+          "excerpt": "understand caching and distributed systems"
+        },
+        {
+          "job_id": "job-002",
+          "excerpt": "scalable services"
+        }
+      ],
+      "existing_profile_evidence": [
+        "Listed as an interest"
+      ],
+      "why_it_matters": "job-001 asks for an understanding of distributed systems and job-002 for scalable services; the profile shows interest but no described project work."
+    }
+  ],
+  "recommendations": [
+    {
+      "rank": 1,
+      "candidate_id": "cand-1",
+      "title": "Reliable Background Job Queue with Retries",
+      "summary": "A TypeScript service that accepts jobs over an HTTP API, stores them in PostgreSQL, processes them with workers, and retries failures with backoff and idempotency keys.",
+      "why_recommended": "Your Task Management API (self-reported) already covers CRUD endpoints, JWT auth and relational models. This project builds on that base while adding what job-001 and job-002 mention but your profile does not yet show: automated tests, Redis, asynchronous processing and failure handling. It also fits your stated interest in distributed systems at a scale one person can finish in four weeks.",
+      "targeted_gap_ids": [
+        "gap-1",
+        "gap-2",
+        "gap-4",
+        "gap-5"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "matched_interests": [
+        "Backend systems",
+        "Distributed systems"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "Redis",
+        "Vitest",
+        "Docker Compose"
+      ],
+      "estimated_hours": 26,
+      "difficulty": "intermediate",
+      "core_features": [
+        "POST /jobs endpoint with idempotency keys",
+        "Worker that claims jobs from PostgreSQL with row-level locking",
+        "Retry with exponential backoff and a dead-letter state",
+        "Integration tests that simulate worker crashes and duplicate submissions"
+      ],
+      "stretch_features": [
+        "Redis-backed rate limiting per client",
+        "Prometheus metrics endpoint",
+        "Simple status dashboard"
+      ],
+      "milestones": [
+        {
+          "title": "Schema and API",
+          "description": "Job table, POST/GET endpoints, idempotency key handling, first unit tests.",
+          "estimated_hours": 7
+        },
+        {
+          "title": "Worker and retries",
+          "description": "Locking worker loop, backoff, dead-letter state.",
+          "estimated_hours": 8
+        },
+        {
+          "title": "Redis and failure tests",
+          "description": "Cache job status reads in Redis; integration tests for crashes and duplicates.",
+          "estimated_hours": 7
+        },
+        {
+          "title": "Write-up",
+          "description": "README with architecture diagram, failure-mode table and how to run tests.",
+          "estimated_hours": 4
+        }
+      ],
+      "portfolio_deliverables": [
+        {
+          "deliverable": "Public repository with docker-compose setup",
+          "how_to_verify": "Reviewer runs `docker compose up` and `npm test`; all tests pass."
+        },
+        {
+          "deliverable": "Failure-mode test suite",
+          "how_to_verify": "Tests named for each failure mode (worker crash, duplicate submit, poison job) run in CI."
+        },
+        {
+          "deliverable": "README design notes",
+          "how_to_verify": "Explains locking strategy, retry policy and known limitations."
+        }
+      ],
+      "tradeoffs": [
+        "PostgreSQL-as-queue is simpler than Kafka/RabbitMQ but limits throughput",
+        "Redis use is modest (status cache) to stay within the time budget"
+      ],
+      "proposed_scores": {
+        "job_relevance": 5,
+        "personalization": 5,
+        "feasibility": 4,
+        "technical_depth": 5,
+        "actionability": 4
+      },
+      "score_adjustments": [],
+      "scores": {
+        "job_relevance": 5,
+        "personalization": 5,
+        "feasibility": 4,
+        "technical_depth": 5,
+        "actionability": 4
+      },
+      "weighted_score": 4.7,
+      "score_rationale": "Exercises testing, PostgreSQL, Redis, TypeScript and distributed-systems concepts named across both jobs; scoped to fit 32 hours.",
+      "feasibility_warnings": []
+    },
+    {
+      "rank": 2,
+      "candidate_id": "cand-3",
+      "title": "Test Suite, Docker and CI Pipeline for the Task Management API",
+      "summary": "Migrate the existing Task Management API to TypeScript, add unit and integration tests, containerize it, and run everything in a GitHub Actions pipeline.",
+      "why_recommended": "Builds directly on the project you already described instead of starting over, and adds the testing, TypeScript, Docker and CI/CD evidence named in job-001 and job-002. Lowest-risk option for an 8-hours-per-week schedule.",
+      "targeted_gap_ids": [
+        "gap-1",
+        "gap-3",
+        "gap-4"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "matched_interests": [
+        "Backend systems"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "Express",
+        "PostgreSQL",
+        "Docker",
+        "GitHub Actions",
+        "Vitest"
+      ],
+      "estimated_hours": 18,
+      "difficulty": "beginner",
+      "core_features": [
+        "Incremental TypeScript migration of the existing codebase",
+        "Integration tests against a disposable PostgreSQL container",
+        "Dockerfile and docker-compose for local development",
+        "CI pipeline: lint, type-check, test on every push"
+      ],
+      "stretch_features": [
+        "Test coverage badge",
+        "Automated deployment to a free-tier host"
+      ],
+      "milestones": [
+        {
+          "title": "TypeScript migration",
+          "description": "Convert modules, add strict types.",
+          "estimated_hours": 6
+        },
+        {
+          "title": "Tests",
+          "description": "Unit and integration tests for auth and CRUD paths.",
+          "estimated_hours": 6
+        },
+        {
+          "title": "Docker and CI",
+          "description": "Containerize and add GitHub Actions workflow.",
+          "estimated_hours": 4
+        },
+        {
+          "title": "Documentation",
+          "description": "Before/after write-up of what changed and why.",
+          "estimated_hours": 2
+        }
+      ],
+      "portfolio_deliverables": [
+        {
+          "deliverable": "Green CI pipeline",
+          "how_to_verify": "GitHub Actions history shows passing lint, type-check and test jobs."
+        },
+        {
+          "deliverable": "Before/after write-up",
+          "how_to_verify": "README section links commits for each milestone."
+        }
+      ],
+      "tradeoffs": [
+        "Less novel than a new project",
+        "Does not address caching or distributed systems"
+      ],
+      "proposed_scores": {
+        "job_relevance": 4,
+        "personalization": 5,
+        "feasibility": 5,
+        "technical_depth": 3,
+        "actionability": 5
+      },
+      "score_adjustments": [],
+      "scores": {
+        "job_relevance": 4,
+        "personalization": 5,
+        "feasibility": 5,
+        "technical_depth": 3,
+        "actionability": 5
+      },
+      "weighted_score": 4.4,
+      "score_rationale": "Highly feasible and personal; moderate depth.",
+      "feasibility_warnings": [
+        "Extends existing project \"Task Management API\": Adds a TypeScript migration, an automated test suite, containerization and a CI pipeline, none of which the current project description includes."
+      ]
+    },
+    {
+      "rank": 3,
+      "candidate_id": "cand-2",
+      "title": "Read-Through Cache Layer with Load Testing",
+      "summary": "Add a Redis read-through cache in front of a PostgreSQL-backed catalog API and measure latency and hit rate under load.",
+      "why_recommended": "Targets the caching and Redis gap that both supplied jobs mention, with measurable results you can discuss in interviews. Lower risk than the job queue because the concepts are narrower.",
+      "targeted_gap_ids": [
+        "gap-2",
+        "gap-1"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "matched_interests": [
+        "Backend systems"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Express",
+        "PostgreSQL",
+        "Redis",
+        "k6"
+      ],
+      "estimated_hours": 22,
+      "difficulty": "intermediate",
+      "core_features": [
+        "Catalog API backed by PostgreSQL",
+        "Redis read-through cache with TTL and explicit invalidation on writes",
+        "Integration tests for cache consistency",
+        "k6 load test comparing cached and uncached latency"
+      ],
+      "stretch_features": [
+        "Cache stampede protection",
+        "Grafana dashboard"
+      ],
+      "milestones": [
+        {
+          "title": "Catalog API",
+          "description": "Catalog endpoints and seed data.",
+          "estimated_hours": 6
+        },
+        {
+          "title": "Cache layer",
+          "description": "Read-through cache and invalidation.",
+          "estimated_hours": 7
+        },
+        {
+          "title": "Tests and load test",
+          "description": "Consistency tests; k6 scenarios.",
+          "estimated_hours": 6
+        },
+        {
+          "title": "Results write-up",
+          "description": "Latency/hit-rate charts and analysis in README.",
+          "estimated_hours": 3
+        }
+      ],
+      "portfolio_deliverables": [
+        {
+          "deliverable": "Benchmark report in README",
+          "how_to_verify": "Reviewer reruns the k6 script and gets comparable numbers."
+        },
+        {
+          "deliverable": "Cache consistency tests",
+          "how_to_verify": "`npm test` covers stale-read and invalidation cases."
+        }
+      ],
+      "tradeoffs": [
+        "Narrower than the job queue; less distributed-systems content"
+      ],
+      "proposed_scores": {
+        "job_relevance": 5,
+        "personalization": 4,
+        "feasibility": 4,
+        "technical_depth": 4,
+        "actionability": 5
+      },
+      "score_adjustments": [],
+      "scores": {
+        "job_relevance": 5,
+        "personalization": 4,
+        "feasibility": 4,
+        "technical_depth": 4,
+        "actionability": 5
+      },
+      "weighted_score": 4.4,
+      "score_rationale": "Strong overlap with caching/Redis/testing requirements; very concrete milestones.",
+      "feasibility_warnings": []
+    }
+  ],
+  "rejected_candidates": [
+    {
+      "candidate_id": "cand-4",
+      "title": "Distributed Key-Value Store with Raft Consensus",
+      "reasons": [
+        "exceeds time budget (60h estimated vs 32h available)"
+      ]
+    },
+    {
+      "candidate_id": "cand-5",
+      "title": "Task Management API v2",
+      "reasons": [
+        "duplicates existing project \"Task Management API\" without meaningful additional scope"
+      ]
+    },
+    {
+      "candidate_id": "cand-7",
+      "title": "Rate-Limited Public Status API",
+      "reasons": [
+        "states hiring probabilities or guarantees (\"70% higher chance\")"
+      ]
+    },
+    {
+      "candidate_id": "cand-6",
+      "title": "Background Job Queue with Retries",
+      "reasons": [
+        "near-duplicate of higher-ranked recommendation \"Reliable Background Job Queue with Retries\""
+      ]
+    }
+  ],
+  "warnings": [
+    "Requirement req-11: removed evidence whose excerpt is not found in job-002.",
+    "Dropped requirement req-11 (\"Kubernetes\"): no verifiable evidence in the supplied job descriptions.",
+    "Capability \"Docker\": removed profile evidence not found in the profile.",
+    "Capability \"Docker\": status downgraded from demonstrated_from_user_description to not_evidenced (no supporting excerpt).",
+    "Dropped gap gap-6 (\"Kubernetes\"): it references no known requirement."
+  ],
+  "limitations": [
+    "Skills are self-assessed claims and projects are user-provided descriptions; nothing was independently verified.",
+    "Job requirements come only from the 2 supplied job description(s) and may not represent other employers or the wider market.",
+    "Scores are rubric judgements proposed by an LLM and adjusted by fixed rules. They are not objective measurements of employability and do not predict hiring outcomes.",
+    "The weighted score uses fixed weights (job_relevance 30%, personalization 25%, feasibility 20%, technical_depth 15%, actionability 10%); candidates below 2.5 are not recommended.",
+    "Time estimates are approximate and assume the stated weekly availability is sustained.",
+    "The experience band (\"intermediate\") is a rough heuristic from self-reported data, used only to flag over-complex projects.",
+    "LLM outputs are not deterministic; re-running may produce different recommendations. Raw model outputs are saved alongside this report.",
+    "Input profile and/or job descriptions are SYNTHETIC test data, not a real person or live vacancies.",
+    "MOCK RUN: generated from recorded fixture responses, not a live model call."
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "note": "SYNTHETIC job descriptions for testing. Not verified live vacancies.",
+  "jobs": [
+    {
+      "id": "fs-301",
+      "title": "Full-Stack Developer",
+      "company": "Synthetic SaaS Inc",
+      "description": "Build features end to end with React, Node.js and PostgreSQL. Design REST or GraphQL APIs, implement authentication and authorization, and write integration tests. Familiarity with WebSockets for real-time features is a plus.",
+      "source_url": null,
+      "synthetic": true
+    },
+    {
+      "id": "fs-302",
+      "title": "Software Engineer, Full Stack",
+      "company": "Synthetic Collaboration Tools",
+      "description": "Work across a TypeScript monorepo: Next.js frontend, Node.js services, and a PostgreSQL database. Own database migrations, background jobs, and deployment through CI/CD. Care about performance and accessibility.",
+      "source_url": null,
+      "synthetic": true
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-11-15T04:23:53.297Z",
+  "mode": "mock",
+  "command": "recommend",
+  "profile_id": "student-001",
+  "input_files": {
+    "profile": "student-001.json",
+    "jobs": "backend-internships.json"
+  },
+  "outcome": "success",
+  "usage": {
+    "model": "mock",
+    "calls": 3,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "usage_reported": false,
+    "pricing_configured": false,
+    "estimated_cost_usd": null
+  },
+  "calls": [
+    {
+      "stage": "analyze-jobs",
+      "attempt": 1,
+      "ok": true,
+      "error": null,
+      "stop_reason": "end_turn",
+      "input_tokens": null,
+      "output_tokens": null,
+      "estimated_cost_usd": null
+    },
+    {
+      "stage": "analyze-profile",
+      "attempt": 1,
+      "ok": true,
+      "error": null,
+      "stop_reason": "end_turn",
+      "input_tokens": null,
+      "output_tokens": null,
+      "estimated_cost_usd": null
+    },
+    {
+      "stage": "generate-candidates",
+      "attempt": 1,
+      "ok": true,
+      "error": null,
+      "stop_reason": "end_turn",
+      "input_tokens": null,
+      "output_tokens": null,
+      "estimated_cost_usd": null
+    }
+  ]
+}

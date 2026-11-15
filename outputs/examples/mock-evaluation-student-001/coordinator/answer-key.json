@@ -1,0 +1,14 @@
+{
+  "warning": "COORDINATOR ONLY. Do not share with reviewers until all ratings are collected.",
+  "packet_id": "pkt-student-001-88de54e4",
+  "profile_id": "student-001",
+  "seed": "example",
+  "assignment": {
+    "A": "structured",
+    "B": "baseline"
+  },
+  "sources": {
+    "structured": "outputs/examples/mock-structured-student-001/report.json",
+    "baseline": "outputs/examples/mock-baseline-student-001/report.json"
+  }
+}

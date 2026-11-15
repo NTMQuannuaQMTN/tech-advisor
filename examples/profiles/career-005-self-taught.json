@@ -1,0 +1,16 @@
+{
+  "id": "career-005",
+  "synthetic": true,
+  "education_level": "self_taught_career_changer_from_logistics",
+  "target_roles": ["Junior Software Engineer"],
+  "skills": [
+    { "name": "Python", "self_assessed_level": "beginner" },
+    { "name": "Excel", "self_assessed_level": "advanced" },
+    { "name": "Git", "self_assessed_level": "beginner" }
+  ],
+  "existing_projects": [],
+  "interests": ["Automation", "Logistics and supply chain"],
+  "available_hours_per_week": 12,
+  "project_duration_weeks": 6,
+  "constraints": ["Learning on a budget", "Must be feasible individually"]
+}

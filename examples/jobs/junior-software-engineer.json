@@ -1,0 +1,21 @@
+{
+  "note": "SYNTHETIC job descriptions for testing. Not verified live vacancies.",
+  "jobs": [
+    {
+      "id": "jr-401",
+      "title": "Junior Software Engineer",
+      "company": "Synthetic Freight Systems",
+      "description": "Write and maintain Python services and scripts that integrate with shipping partner APIs. Use Git, code review and automated tests. Basic SQL for reporting queries. Willingness to learn cloud services.",
+      "source_url": null,
+      "synthetic": true
+    },
+    {
+      "id": "jr-402",
+      "title": "Graduate Software Developer",
+      "company": "Synthetic Operations Software",
+      "description": "Develop internal tools in Python or TypeScript that automate operational workflows. Build simple web APIs, work with relational databases, and write clear documentation. Experience with data processing from spreadsheets or CSV files is useful.",
+      "source_url": null,
+      "synthetic": true
+    }
+  ]
+}

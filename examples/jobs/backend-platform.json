@@ -1,0 +1,21 @@
+{
+  "note": "SYNTHETIC job descriptions for testing. Not verified live vacancies.",
+  "jobs": [
+    {
+      "id": "be-101",
+      "title": "Backend Engineer",
+      "company": "Synthetic Payments Co",
+      "description": "Design and operate Go services handling payment events. Own service reliability: define SLOs, add structured logging, metrics and distributed tracing (OpenTelemetry). Experience with message queues (Kafka or RabbitMQ) and idempotent event processing. PostgreSQL schema design and query optimization.",
+      "source_url": null,
+      "synthetic": true
+    },
+    {
+      "id": "be-102",
+      "title": "Platform Engineer",
+      "company": "Synthetic Logistics Ltd",
+      "description": "Build internal developer tooling and CI/CD pipelines. Kubernetes and Terraform experience preferred. Improve observability with Prometheus and Grafana dashboards, and write runbooks for on-call engineers.",
+      "source_url": null,
+      "synthetic": true
+    }
+  ]
+}

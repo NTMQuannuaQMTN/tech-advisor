@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Strategist Test Console</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde1e8;
+    --accent: #2f5bd3; --accent-text: #ffffff; --accent-soft: #e8eefc; --danger: #b42318; --danger-soft: #fdecea;
+    --warn-soft: #fff6e0; --warn-border: #f0d48a; --code-bg: #f1f3f6; --ok: #1f7a4d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1a1e26; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c323d;
+      --accent: #7c9cf5; --accent-text: #0f1320; --accent-soft: #232c45; --danger: #ff8a80; --danger-soft: #3a1e1e;
+      --warn-soft: #2e2716; --warn-border: #5c4a1c; --code-bg: #232833; --ok: #6fd3a0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--panel); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+  header h1 { font-size: 18px; margin: 0; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text); border: 1px solid var(--border); }
+  .notice { margin: 12px 24px 0; padding: 10px 14px; border: 1px solid var(--warn-border); background: var(--warn-soft); border-radius: 8px; font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 20px; padding: 16px 24px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 16px; } header, .notice { margin-left: 16px; margin-right: 16px; } header { margin: 0; padding: 12px 16px; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  form .panel { position: sticky; top: 16px; }
+  label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  select, textarea, button { font: inherit; color: var(--text); }
+  select { width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+  textarea { width: 100%; min-height: 150px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--code-bg); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; margin-top: 6px; }
+  textarea.invalid { border-color: var(--danger); }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg label { flex: 1; margin: 0; text-align: center; padding: 7px 4px; font-weight: 500; cursor: pointer; border-right: 1px solid var(--border); }
+  .seg label:last-child { border-right: 0; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: var(--accent); color: var(--accent-text); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+  .row { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+  button.primary { width: 100%; margin-top: 16px; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .55; cursor: progress; }
+  .status { margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 1.2em; }
+  .log { margin-top: 8px; max-height: 180px; overflow: auto; font: 11px/1.5 ui-monospace, Menlo, monospace; background: var(--code-bg); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; display: none; }
+  .error { color: var(--danger); background: var(--danger-soft); border-radius: 6px; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; margin-top: 8px; }
+  .results { display: grid; gap: 20px; grid-template-columns: 1fr; min-width: 0; }
+  .results.two { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1300px) { .results.two { grid-template-columns: 1fr; } }
+  .result { min-width: 0; }
+  .result-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .result-head h2 { margin: 0; font-size: 16px; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .toggle button { font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); background: var(--panel); border-radius: 6px; cursor: pointer; }
+  .toggle button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .empty { color: var(--muted); text-align: center; padding: 60px 20px; }
+  .md { overflow-wrap: anywhere; }
+  .md h1 { font-size: 20px; } .md h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid var(--border); padding-bottom: 4px; } .md h3 { font-size: 15px; margin-top: 22px; }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: 13px; margin: 8px 0; }
+  .md th, .md td { border: 1px solid var(--border); padding: 4px 8px; vertical-align: top; text-align: left; }
+  .md th { background: var(--code-bg); }
+  .md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--warn-border); background: var(--warn-soft); border-radius: 0 6px 6px 0; }
+  .md code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+  .md details { margin: 8px 0; } .md summary { cursor: pointer; color: var(--muted); }
+  pre.json { background: var(--code-bg); padding: 10px; border-radius: 6px; overflow: auto; font-size: 11px; max-height: 70vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Project Strategist: test console</h1>
+  <span class="badge" id="providerBadge">loading…</span>
+  <span class="meta">Local only · runs the same pipeline as the CLI · outputs saved to <code>outputs/web/</code></span>
+</header>
+<div class="notice">
+  Live runs send the profile and job text below to the configured LLM provider. Use synthetic data, or data from people who have consented.
+  Scores are ranking aids, not measures of employability.
+</div>
+<main>
+  <form id="runForm" autocomplete="off">
+    <div class="panel">
+      <label for="profileSelect">Profile <span class="hint">(edit the JSON freely)</span></label>
+      <select id="profileSelect"></select>
+      <textarea id="profileText" spellcheck="false" aria-label="Profile JSON"></textarea>
+
+      <label for="jobsSelect">Target jobs</label>
+      <select id="jobsSelect"></select>
+      <textarea id="jobsText" spellcheck="false" aria-label="Jobs JSON"></textarea>
+
+      <label>Run</label>
+      <div class="seg" role="radiogroup" aria-label="Which system to run">
+        <label><input type="radio" name="kind" value="structured" checked>Structured</label>
+        <label><input type="radio" name="kind" value="baseline">Baseline</label>
+        <label><input type="radio" name="kind" value="both">Both</label>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="modelSelect">Model</label>
+          <select id="modelSelect"></select>
+        </div>
+        <div>
+          <label for="effortSelect">Effort</label>
+          <select id="effortSelect"></select>
+        </div>
+      </div>
+      <div class="meta" id="modelInfo"></div>
+
+      <label class="check"><input type="checkbox" id="mockToggle"> <span>Use recorded mock responses <span class="hint">(offline, no cost; matches student-001 + backend-internships only)</span></span></label>
+
+      <button class="primary" id="runButton" type="submit">Run</button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="log" id="log"></div>
+      <div id="formError"></div>
+    </div>
+  </form>
+
+  <section class="results" id="results">
+    <div class="panel empty">Pick a profile and jobs, then press <strong>Run</strong>. Choose <strong>Both</strong> to compare the structured pipeline with the generic baseline side by side.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { examples: null, models: [], config: null, pollTimer: null, clockTimer: null };
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (n) => (n == null ? "?" : "$" + n.toFixed(n < 1 ? 3 : 2));
+
+  function renderMarkdown(md) {
+    if (window.marked && window.DOMPurify) {
+      return DOMPurify.sanitize(marked.parse(md, { gfm: true }));
+    }
+    return "<pre>" + esc(md) + "</pre>";
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, options);
+    const body = await res.json().catch(() => ({ error: "Invalid server response" }));
+    if (!res.ok) throw new Error(body.error || ("HTTP " + res.status));
+    return body;
+  }
+
+  function fillSelect(select, items, selected) {
+    select.innerHTML = items.map((i) => `<option value="${esc(i.value)}"${i.value === selected ? " selected" : ""}>${esc(i.label)}</option>`).join("");
+  }
+
+  function setText(textarea, content) {
+    textarea.value = JSON.stringify(content, null, 2);
+    textarea.classList.remove("invalid");
+  }
+
+  function onProfileChange() {
+    const p = state.examples.profiles.find((x) => x.file === $("profileSelect").value);
+    if (!p) return;
+    setText($("profileText"), p.content);
+    const suggested = state.examples.suggested_jobs[p.content.id];
+    if (suggested) { $("jobsSelect").value = suggested; onJobsChange(); }
+  }
+  function onJobsChange() {
+    const j = state.examples.jobs.find((x) => x.file === $("jobsSelect").value);
+    if (j) setText($("jobsText"), j.content);
+  }
+
+  function onModelChange() {
+    const m = state.models.find((x) => x.id === $("modelSelect").value);
+    const efforts = m ? m.efforts : [];
+    const opts = [{ value: "", label: "default" }].concat(efforts.map((e) => ({ value: e, label: e })));
+    const preferred = efforts.includes(state.config.default_effort) ? state.config.default_effort : "";
+    fillSelect($("effortSelect"), opts, preferred);
+    $("effortSelect").disabled = efforts.length === 0;
+    $("modelInfo").textContent = m
+      ? [m.description, m.context ? Math.round(m.context / 1024) + "K context" : "", (m.input_per_mtok != null ? money(m.input_per_mtok) + " in / " + money(m.output_per_mtok) + " out per 1M tokens" : "pricing not reported")]
+          .filter(Boolean).join(" · ")
+      : "";
+  }
+
+  function updateMockState() {
+    const mock = $("mockToggle").checked;
+    $("modelSelect").disabled = mock;
+    $("effortSelect").disabled = mock || $("effortSelect").options.length <= 1;
+  }
+
+  function parseJson(textarea, label) {
+    try { const v = JSON.parse(textarea.value); textarea.classList.remove("invalid"); return v; }
+    catch (e) { textarea.classList.add("invalid"); throw new Error(label + " is not valid JSON: " + e.message); }
+  }
+
+  function showLog(lines) {
+    const el = $("log");
+    if (!lines || lines.length === 0) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    el.textContent = lines.join("\n");
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function startPolling() {
+    const started = Date.now();
+    state.clockTimer = setInterval(() => {
+      $("status").textContent = "Running… " + Math.round((Date.now() - started) / 1000) + "s (live runs can take a few minutes)";
+    }, 500);
+    state.pollTimer = setInterval(async () => {
+      try { const s = await api("/api/status"); showLog(s.log); } catch { /* ignore */ }
+    }, 1500);
+  }
+  function stopPolling() { clearInterval(state.pollTimer); clearInterval(state.clockTimer); }
+
+  function resultCard(title, r) {
+    const card = document.createElement("article");
+    card.className = "panel result";
+    if (!r.ok) {
+      card.innerHTML = `<div class="result-head"><h2>${esc(title)}</h2></div><div class="error">${esc(r.error)}</div>`;
+      return card;
+    }
+    const u = r.usage;
+    const tokens = u.usage_reported ? `${u.input_tokens.toLocaleString()} in / ${u.output_tokens.toLocaleString()} out tokens` : "tokens n/a";
+    const cost = r.mode === "mock" ? "mock (no cost)" : (u.estimated_cost_usd == null ? "cost not estimated" : "~$" + u.estimated_cost_usd.toFixed(4));
+    card.innerHTML = `
+      <div class="result-head">
+        <h2>${esc(title)}</h2>
+        <div class="toggle" role="group" aria-label="View">
+          <button type="button" data-view="md" aria-pressed="true">Report</button>
+          <button type="button" data-view="json" aria-pressed="false">JSON</button>
+        </div>
+      </div>
+      <div class="meta">${esc(u.model)} · ${u.calls} call(s) · ${esc(tokens)} · ${esc(cost)}<br>Saved to <code>${esc(r.outDir)}</code></div>
+      <div class="md">${renderMarkdown(r.markdown)}</div>
+      <pre class="json" hidden>${esc(JSON.stringify(r.report, null, 2))}</pre>`;
+    card.querySelectorAll(".toggle button").forEach((b) => b.addEventListener("click", () => {
+      const json = b.dataset.view === "json";
+      card.querySelector(".md").hidden = json;
+      card.querySelector("pre.json").hidden = !json;
+      card.querySelectorAll(".toggle button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    }));
+    return card;
+  }
+
+  async function onSubmit(ev) {
+    ev.preventDefault();
+    $("formError").innerHTML = "";
+    let profile, jobs;
+    try { profile = parseJson($("profileText"), "Profile"); jobs = parseJson($("jobsText"), "Jobs"); }
+    catch (e) { $("formError").innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
+
+    const kind = document.querySelector('input[name="kind"]:checked').value;
+    const mock = $("mockToggle").checked;
+    const body = { kind, profile, jobs, mock };
+    if (!mock) { body.model = $("modelSelect").value; body.effort = $("effortSelect").value; }
+
+    $("runButton").disabled = true;
+    showLog([]);
+    startPolling();
+    try {
+      const out = await api("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const results = $("results");
+      results.innerHTML = "";
+      const order = kind === "both" ? ["structured", "baseline"] : [kind];
+      results.className = "results" + (order.length === 2 ? " two" : "");
+      for (const k of order) results.appendChild(resultCard(k === "structured" ? "Structured pipeline" : "Generic baseline", out.results[k]));
+      showLog(out.log);
+      const failed = order.filter((k) => !out.results[k].ok).length;
+      $("status").textContent = failed ? `Finished with ${failed} failure(s).` : "Done.";
+    } catch (e) {
+      $("status").textContent = "";
+      $("formError").innerHTML = `<div class="error">${esc(e.message)}</div>`;
+    } finally {
+      stopPolling();
+      $("runButton").disabled = false;
+    }
+  }
+
+  async function init() {
+    try {
+      const [config, examples, models] = await Promise.all([api("/api/config"), api("/api/examples"), api("/api/models")]);
+      state.config = config; state.examples = examples; state.models = models.models;
+      $("providerBadge").textContent = "Provider: " + config.provider + (config.max_cost_usd != null ? " · cost ceiling $" + config.max_cost_usd + "/run" : "");
+      fillSelect($("profileSelect"), examples.profiles.map((p) => ({ value: p.file, label: p.content.id + " (" + p.file + ")" })), examples.profiles[0] && examples.profiles.find((p) => p.content.id === "student-001")?.file);
+      fillSelect($("jobsSelect"), examples.jobs.map((j) => ({ value: j.file, label: j.file })), null);
+      fillSelect($("modelSelect"), state.models.map((m) => ({ value: m.id, label: m.id === m.name ? m.id : m.id + " · " + m.name })), config.default_model);
+      if (models.warning) $("formError").innerHTML = `<div class="error">${esc(models.warning)}</div>`;
+      onProfileChange(); onModelChange();
+      $("mockToggle").disabled = !config.mock_available;
+      if (!window.marked) $("status").textContent = "Markdown renderer unavailable (offline?); reports will show as plain text.";
+    } catch (e) {
+      $("formError").innerHTML = `<div class="error">Failed to load: ${esc(e.message)}</div>`;
+    }
+  }
+
+  $("profileSelect").addEventListener("change", onProfileChange);
+  $("jobsSelect").addEventListener("change", onJobsChange);
+  $("modelSelect").addEventListener("change", () => { onModelChange(); updateMockState(); });
+  $("mockToggle").addEventListener("change", updateMockState);
+  $("runForm").addEventListener("submit", onSubmit);
+  init();
+})();
+</script>
+</body>
+</html>

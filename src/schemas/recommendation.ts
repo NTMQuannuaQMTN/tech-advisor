@@ -1,0 +1,328 @@
+import { z } from "zod";
+import { SkillLevelSchema } from "./profile.ts";
+
+/* ------------------------------------------------------------------------------------------
+ * Shared enums
+ * ---------------------------------------------------------------------------------------- */
+
+export const ConfidenceSchema = z.enum(["low", "medium", "high"]);
+export const PrioritySchema = z.enum(["high", "medium", "low"]);
+
+export const CapabilityStatusSchema = z.enum([
+  "demonstrated_from_user_description",
+  "claimed_only",
+  "not_evidenced",
+  "unknown",
+]);
+export type CapabilityStatus = z.infer<typeof CapabilityStatusSchema>;
+
+export const GapClassificationSchema = z.enum([
+  "not_evidenced", // nothing in the profile speaks to it
+  "claimed_only", // listed as a skill but no project evidence
+  "partially_demonstrated", // some project evidence, but not at the depth the jobs describe
+  "unknown", // profile is too sparse to tell
+]);
+
+export const RequirementCategorySchema = z.enum([
+  "technical_skill",
+  "engineering_concept",
+  "tool_or_framework",
+  "practical_capability",
+]);
+
+export const CRITERIA = [
+  "job_relevance",
+  "personalization",
+  "feasibility",
+  "technical_depth",
+  "actionability",
+] as const;
+export type Criterion = (typeof CRITERIA)[number];
+
+const Score = z.number().int().min(1).max(5);
+export const ScoresSchema = z
+  .object({
+    job_relevance: Score,
+    personalization: Score,
+    feasibility: Score,
+    technical_depth: Score,
+    actionability: Score,
+  })
+  .strict();
+export type Scores = z.infer<typeof ScoresSchema>;
+
+/* ------------------------------------------------------------------------------------------
+ * LLM output schemas (what the model must return at each stage).
+ * Kept free of regexes so they translate cleanly to structured-output JSON Schema.
+ * Deterministic code validates references, excerpts and ranges afterwards.
+ * ---------------------------------------------------------------------------------------- */
+
+const JobEvidenceSchema = z
+  .object({
+    job_id: z.string(),
+    excerpt: z.string().describe("Verbatim quote copied from that job's description."),
+  })
+  .strict();
+export type JobEvidence = z.infer<typeof JobEvidenceSchema>;
+
+// Stage A
+export const LlmRequirementSchema = z
+  .object({
+    id: z.string().describe('Sequential id: "req-1", "req-2", ...'),
+    name: z.string(),
+    category: RequirementCategorySchema,
+    requirement_type: z.enum(["explicit", "inferred"]),
+    evidence: z.array(JobEvidenceSchema).min(1),
+    normalization_note: z.string().nullable(),
+  })
+  .strict();
+export const JobAnalysisLlmSchema = z
+  .object({ requirements: z.array(LlmRequirementSchema).min(1).max(40) })
+  .strict();
+export type JobAnalysisLlm = z.infer<typeof JobAnalysisLlmSchema>;
+
+// Stage B + C
+const ProfileEvidenceSchema = z
+  .object({
+    source: z.enum(["skill", "project"]),
+    source_name: z.string().describe("Exact skill name or project name from the profile."),
+    excerpt: z.string().describe("Verbatim text copied from the profile (skill name, or project description/evidence)."),
+  })
+  .strict();
+export type ProfileEvidence = z.infer<typeof ProfileEvidenceSchema>;
+
+export const LlmCapabilitySchema = z
+  .object({
+    name: z.string(),
+    requirement_ids: z.array(z.string()),
+    status: CapabilityStatusSchema,
+    profile_evidence: z.array(ProfileEvidenceSchema),
+    note: z.string().nullable(),
+  })
+  .strict();
+
+export const LlmGapSchema = z
+  .object({
+    id: z.string().describe('Sequential id: "gap-1", "gap-2", ...'),
+    capability: z.string(),
+    requirement_ids: z.array(z.string()).min(1),
+    classification: GapClassificationSchema,
+    existing_profile_evidence: z.array(z.string()),
+    why_it_matters: z.string(),
+    confidence: ConfidenceSchema,
+    priority: PrioritySchema,
+  })
+  .strict();
+
+export const ProfileAnalysisLlmSchema = z
+  .object({
+    capabilities: z.array(LlmCapabilitySchema).max(40),
+    gaps: z.array(LlmGapSchema).max(15),
+    existing_project_themes: z.array(
+      z.object({ project_name: z.string(), themes: z.array(z.string()) }).strict(),
+    ),
+    uncertainties: z.array(z.string()),
+  })
+  .strict();
+export type ProfileAnalysisLlm = z.infer<typeof ProfileAnalysisLlmSchema>;
+
+// Stage D (+ proposed criterion scores for Stage E)
+export const MilestoneSchema = z
+  .object({ title: z.string(), description: z.string(), estimated_hours: z.number() })
+  .strict();
+export const DeliverableSchema = z
+  .object({
+    deliverable: z.string(),
+    how_to_verify: z.string().describe("How a reviewer can observe or test this deliverable."),
+  })
+  .strict();
+
+export const LlmCandidateSchema = z
+  .object({
+    id: z.string().describe('Sequential id: "cand-1", "cand-2", ...'),
+    title: z.string(),
+    summary: z.string(),
+    why_recommended: z.string(),
+    targeted_gap_ids: z.array(z.string()).min(1),
+    supporting_job_ids: z.array(z.string()).min(1),
+    matched_interests: z.array(z.string()),
+    technologies: z.array(z.string()).min(1),
+    estimated_hours: z.number(),
+    difficulty: SkillLevelSchema,
+    core_features: z.array(z.string()).min(1),
+    stretch_features: z.array(z.string()),
+    milestones: z.array(MilestoneSchema).min(1),
+    portfolio_deliverables: z.array(DeliverableSchema),
+    tradeoffs: z.array(z.string()),
+    overlap_with_existing_project: z
+      .object({ project_name: z.string().nullable(), additional_scope: z.string().nullable() })
+      .strict(),
+    requires_paid_services: z.boolean(),
+    proposed_scores: ScoresSchema,
+    score_rationale: z.string(),
+  })
+  .strict();
+export type LlmCandidate = z.infer<typeof LlmCandidateSchema>;
+
+export const CandidatesLlmSchema = z
+  .object({ candidates: z.array(LlmCandidateSchema).min(1).max(7), notes: z.string().nullable() })
+  .strict();
+export type CandidatesLlm = z.infer<typeof CandidatesLlmSchema>;
+
+// Baseline (single generic prompt). Uses the same display fields as the structured report so
+// the blind evaluation packet can render both systems identically.
+export const BaselineRecommendationSchema = z
+  .object({
+    title: z.string(),
+    summary: z.string(),
+    why_recommended: z.string(),
+    supporting_job_ids: z.array(z.string()),
+    technologies: z.array(z.string()),
+    estimated_hours: z.number(),
+    difficulty: SkillLevelSchema,
+    core_features: z.array(z.string()),
+    stretch_features: z.array(z.string()),
+    milestones: z.array(z.string()),
+    portfolio_deliverables: z.array(z.string()),
+    tradeoffs: z.array(z.string()),
+  })
+  .strict();
+export const BaselineLlmSchema = z
+  .object({ recommendations: z.array(BaselineRecommendationSchema).min(1).max(3) })
+  .strict();
+export type BaselineLlm = z.infer<typeof BaselineLlmSchema>;
+
+/* ------------------------------------------------------------------------------------------
+ * Report schemas (what we write to disk)
+ * ---------------------------------------------------------------------------------------- */
+
+export const RequirementReportSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    category: RequirementCategorySchema,
+    requirement_type: z.enum(["explicit", "inferred"]),
+    supporting_job_ids: z.array(z.string()).min(1),
+    coverage: z.string(),
+    evidence: z.array(JobEvidenceSchema).min(1),
+    normalization_note: z.string().nullable(),
+  })
+  .strict();
+export type RequirementReport = z.infer<typeof RequirementReportSchema>;
+
+export const CapabilityReportSchema = z
+  .object({
+    name: z.string(),
+    requirement_ids: z.array(z.string()),
+    status: CapabilityStatusSchema,
+    profile_evidence: z.array(ProfileEvidenceSchema),
+    note: z.string().nullable(),
+  })
+  .strict();
+export type CapabilityReport = z.infer<typeof CapabilityReportSchema>;
+
+export const GapReportSchema = z
+  .object({
+    id: z.string(),
+    capability: z.string(),
+    classification: GapClassificationSchema,
+    confidence: ConfidenceSchema,
+    priority: PrioritySchema,
+    requirement_ids: z.array(z.string()).min(1),
+    relevant_job_ids: z.array(z.string()).min(1),
+    job_evidence: z.array(JobEvidenceSchema).min(1),
+    existing_profile_evidence: z.array(z.string()),
+    why_it_matters: z.string(),
+  })
+  .strict();
+export type GapReport = z.infer<typeof GapReportSchema>;
+
+export const ScoreAdjustmentSchema = z
+  .object({
+    criterion: z.enum(CRITERIA),
+    from: Score,
+    to: Score,
+    reason: z.string(),
+  })
+  .strict();
+export type ScoreAdjustment = z.infer<typeof ScoreAdjustmentSchema>;
+
+export const RecommendationSchema = z
+  .object({
+    rank: z.number().int().min(1),
+    candidate_id: z.string(),
+    title: z.string(),
+    summary: z.string(),
+    why_recommended: z.string(),
+    targeted_gap_ids: z.array(z.string()).min(1),
+    supporting_job_ids: z.array(z.string()).min(1),
+    matched_interests: z.array(z.string()),
+    technologies: z.array(z.string()).min(1),
+    estimated_hours: z.number().positive(),
+    difficulty: SkillLevelSchema,
+    core_features: z.array(z.string()).min(1),
+    stretch_features: z.array(z.string()),
+    milestones: z.array(MilestoneSchema).min(1),
+    portfolio_deliverables: z.array(DeliverableSchema).min(1),
+    tradeoffs: z.array(z.string()),
+    proposed_scores: ScoresSchema,
+    score_adjustments: z.array(ScoreAdjustmentSchema),
+    scores: ScoresSchema,
+    weighted_score: z.number(),
+    score_rationale: z.string(),
+    feasibility_warnings: z.array(z.string()),
+  })
+  .strict();
+export type Recommendation = z.infer<typeof RecommendationSchema>;
+
+export const RejectedCandidateSchema = z
+  .object({ candidate_id: z.string(), title: z.string(), reasons: z.array(z.string()).min(1) })
+  .strict();
+export type RejectedCandidate = z.infer<typeof RejectedCandidateSchema>;
+
+export const RunModeSchema = z.enum(["live", "mock"]);
+
+export const StructuredReportSchema = z
+  .object({
+    schema_version: z.literal("1"),
+    generator: z.literal("structured"),
+    mode: RunModeSchema,
+    model: z.string(),
+    profile_id: z.string(),
+    synthetic_input: z.boolean(),
+    target_roles: z.array(z.string()).min(1),
+    time_budget: z
+      .object({ hours_per_week: z.number(), weeks: z.number(), total_hours: z.number() })
+      .strict(),
+    experience_band: SkillLevelSchema,
+    profile_summary: z
+      .object({
+        strengths: z.array(z.string()),
+        potential_gaps: z.array(z.string()),
+        uncertainties: z.array(z.string()),
+      })
+      .strict(),
+    job_analysis: z.array(RequirementReportSchema),
+    capabilities: z.array(CapabilityReportSchema),
+    gaps: z.array(GapReportSchema),
+    recommendations: z.array(RecommendationSchema).max(3),
+    rejected_candidates: z.array(RejectedCandidateSchema),
+    warnings: z.array(z.string()),
+    limitations: z.array(z.string()),
+  })
+  .strict();
+export type StructuredReport = z.infer<typeof StructuredReportSchema>;
+
+export const BaselineReportSchema = z
+  .object({
+    schema_version: z.literal("1"),
+    generator: z.literal("baseline"),
+    mode: RunModeSchema,
+    model: z.string(),
+    profile_id: z.string(),
+    synthetic_input: z.boolean(),
+    prompt_template: z.string(),
+    recommendations: z.array(BaselineRecommendationSchema),
+  })
+  .strict();
+export type BaselineReport = z.infer<typeof BaselineReportSchema>;

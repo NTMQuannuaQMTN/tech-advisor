@@ -1,0 +1,8 @@
+{
+  "ratings": {
+    "A": { "job_relevance": 3, "personalization": 3, "feasibility": 3, "technical_depth": 3, "actionability": 3, "evidence_traceability": 3, "duplicate_recommendations": 0, "unsupported_claims": 0, "notes": "FIXTURE: placeholder mock judge output. Not an evaluation result." },
+    "B": { "job_relevance": 3, "personalization": 3, "feasibility": 3, "technical_depth": 3, "actionability": 3, "evidence_traceability": 3, "duplicate_recommendations": 0, "unsupported_claims": 0, "notes": "FIXTURE: placeholder mock judge output. Not an evaluation result." }
+  },
+  "overall_preference": "tie",
+  "notes": "FIXTURE: hand-written placeholder so the --llm-judge code path can run offline. Identical scores on purpose."
+}
