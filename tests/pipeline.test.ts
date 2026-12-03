@@ -11,7 +11,7 @@ import { prepareOutputDir, writeFileSafe } from "../src/utils/files.ts";
 import { OutputExistsError } from "../src/utils/errors.ts";
 import { baseJobs, mockResponse, parsedProfile } from "./helpers.ts";
 
-const MOCK_DIR = "examples/mock-llm/student-001";
+const MOCK_DIR = "examples/mock-llm/plan-v1/student-001";
 const quiet = { logger: () => {}, sleep: async () => {} };
 
 function mockSession(transport: LlmTransport = createMockTransport(MOCK_DIR)): LlmSession {
@@ -92,10 +92,17 @@ describe("validateStructuredReport", () => {
     expect(validateStructuredReport(r2, ctx).join()).toMatch(/schema|positive/);
   });
 
-  it("detects over-budget recommendations without a feasibility warning", async () => {
+  it("detects core hours above the available budget and inconsistent estimates", async () => {
     const report = await fixtureReport();
-    report.recommendations[0]!.estimated_hours = 50;
-    expect(validateStructuredReport(report, ctx).join()).toMatch(/exceeds the 32h budget/);
+    const rec = report.recommendations[0]!;
+    rec.milestones = [{ ...rec.milestones[0]!, estimated_hours: 50 }];
+    rec.estimated_hours = 50;
+    rec.plan = { ...rec.plan, core_hours: 50, buffer_hours: 0, buffer_percent: 0, within_target: false };
+    expect(validateStructuredReport(report, ctx).join("\n")).toMatch(/core hours 50 exceed the 32h available/);
+
+    const r2 = await fixtureReport();
+    r2.recommendations[0]!.estimated_hours = 50;
+    expect(validateStructuredReport(r2, ctx).join()).toMatch(/estimated_hours 50 ≠ plan.core_hours 21/);
   });
 
   it("detects duplicate recommendations", async () => {

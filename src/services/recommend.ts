@@ -11,24 +11,41 @@ import { significantTokens } from "../utils/text.ts";
 import { analyzeJobs } from "./analyze-jobs.ts";
 import { analyzeProfile, type ProfileAnalysisResult } from "./analyze-profile.ts";
 import { UNTRUSTED_DATA_RULES, untrustedBlock, type LlmSession } from "./llm.ts";
+import { PLAN_CONTRACT_VERSION, PLANNING_TARGET_FRACTION, formatHours, roundHours } from "./plan.ts";
 import { rankCandidates } from "./rank.ts";
 import { MIN_WEIGHTED_SCORE, WEIGHTS } from "./rules.ts";
 import { validateStructuredReport } from "./validate-recommendations.ts";
 
 export const GENERATE_CANDIDATES_STAGE = "generate-candidates";
 
+/** Non-secret prompt versions recorded in run metadata, so future comparisons are reproducible. */
+export const STRUCTURED_PROMPT_VERSIONS = {
+  "analyze-jobs": "v1",
+  "analyze-profile": "v1",
+  "generate-candidates": `candidates-${PLAN_CONTRACT_VERSION}`,
+} as const;
+
 const SYSTEM = `You design portfolio projects for a developer, as part of a career project-planning tool.
 
 Generate 5-7 DISTINCT candidate projects. Each candidate must:
 1. Target one or more of the supplied gap ids ("gap-N"); cite only job ids that those gaps are linked to.
 2. Match the developer's interests where possible (list matched interests verbatim; empty if none).
-3. Fit the stated time budget: estimated_hours must not exceed the total budget, and milestone hours should add up to roughly estimated_hours. Respect stated constraints (e.g. budget: prefer local or free-tier infrastructure; set requires_paid_services honestly).
+3. Be a ready-to-start plan (see "Planning contract" below) that fits the stated time and constraints (e.g. budget: prefer local or free-tier infrastructure; set requires_paid_services honestly).
 4. Demonstrate concrete engineering capabilities (e.g. testing, failure handling, data modeling, observability) on a realistic problem, not a superficial demo.
 5. Not duplicate an existing project. If a candidate deliberately extends one, name it in overlap_with_existing_project and describe the substantial additional scope; otherwise set both fields to null.
 6. Be implementable by one developer.
 7. Have at least one observable or testable portfolio deliverable, with how a reviewer can verify it.
 
 Match difficulty to the self-reported experience band; do not favor complexity for its own sake. A smaller, well-tested project is better for a beginner than an ambitious one they cannot finish.
+
+Planning contract (every candidate):
+- CORE = a small, useful project that stands on its own. List included features in core_features and what the core deliberately excludes in scope_boundaries.
+- milestones are CORE work only, ids "M1", "M2", ... in order. Each has estimated_hours and work_types. Include setup, testing, documentation and a demo inside the core milestones; they are part of the estimate, not extra.
+- estimated_hours = the exact sum of the core milestone hours. Nothing else is added.
+- Keep core work at or below the planning target given in the request, leaving the rest as buffer for setbacks. The target is a ceiling, not a quota: if the right project is smaller, keep it smaller. Never exceed the available hours. Do not make work look smaller by lowering numbers - make the scope smaller and move the rest to stretch.
+- stretch_features are optional additions that are NOT needed to finish the core; they must not appear in core milestones, deliverables or the first task. stretch_estimated_hours is their combined estimate (or null); it is never part of core hours.
+- portfolio_deliverables are the core completion criteria, each with how to verify it; none may require stretch work.
+- first_task: ONE specific action the student can start today, at most 2 hours, part of one core milestone (milestone_id) and counted inside that milestone's hours, with an observable done_when (a file, a passing test, command output...) and explicit prerequisites ([] if none). Not "learn X" or "set up everything".
 
 Write title, summary, why_recommended, features, milestones and deliverables for the developer in plain language; reference gaps only through targeted_gap_ids, never by "gap-N"/"req-N" ids in prose (job ids such as "job-001" are fine).
 
@@ -37,7 +54,7 @@ Language rules: skills and projects in the profile are self-reported and unverif
 Propose integer scores 1-5 for each criterion. They are proposals: code re-checks feasibility, traceability and duplication and computes the weighted total.
 - job_relevance: 5 = directly exercises several requirements cited in multiple supplied jobs; 1 = tangential.
 - personalization: 5 = builds clearly on this developer's projects/skills/interests and closes their specific gaps; 1 = generic.
-- feasibility: 5 = comfortably within budget for this experience band; 1 = unlikely to be finished.
+- feasibility: 5 = the core comfortably fits the planning target for this experience band; 1 = unlikely to be finished.
 - technical_depth: 5 = substantive engineering challenges with portfolio value; 1 = trivial.
 - actionability: 5 = clear milestones and first steps; 1 = vague.
 
@@ -49,11 +66,13 @@ export function buildCandidatePrompt(
   analysis: ProfileAnalysisResult,
 ): { system: string; user: string } {
   const budget = totalHourBudget(profile);
+  const target = roundHours(budget * PLANNING_TARGET_FRACTION);
   const context = {
     time_budget: {
       hours_per_week: profile.available_hours_per_week,
       weeks: profile.project_duration_weeks,
       total_hours: budget,
+      planning_target_core_hours: target,
     },
     self_reported_experience_band: estimateExperienceBand(profile),
     target_roles: profile.target_roles,
@@ -86,7 +105,8 @@ export function buildCandidatePrompt(
       untrustedBlock("gaps", gaps),
       "Job requirements:",
       untrustedBlock("requirements", reqs),
-      `Generate 5-7 candidates with ids "cand-1", "cand-2", ... Total time budget: ${budget} hours.`,
+      `Generate 5-7 candidates with ids "cand-1", "cand-2", ... Available time: ${formatHours(budget)} hours. ` +
+        `Planning target for core work: at most about ${formatHours(target)} hours (${Math.round(PLANNING_TARGET_FRACTION * 100)}%); smaller is fine.`,
     ].join("\n\n"),
   };
 }
@@ -118,6 +138,8 @@ function buildLimitations(profile: Profile, jobs: JobsFile["jobs"], mode: "live"
     "Scores are rubric judgements proposed by an LLM and adjusted by fixed rules. They are not objective measurements of employability and do not predict hiring outcomes.",
     `The weighted score uses fixed weights (${Object.entries(WEIGHTS).map(([k, v]) => `${k} ${v}%`).join(", ")}); candidates below ${MIN_WEIGHTED_SCORE} are not recommended.`,
     "Time estimates are approximate and assume the stated weekly availability is sustained.",
+    `Core hours, buffer and first-task estimates are proposed by the model; code checks only that they are consistent (totals, references, limits), not that they match real effort. The ${Math.round(PLANNING_TARGET_FRACTION * 100)}% core-hours target is a planning aid, not a validated standard.`,
+    "Job excerpts are checked only for presence in the job text; an excerpt appearing in a description does not by itself prove it supports the stated requirement.",
     `The experience band ("${estimateExperienceBand(profile)}") is a rough heuristic from self-reported data, used only to flag over-complex projects.`,
     "LLM outputs are not deterministic; re-running may produce different recommendations. Raw model outputs are saved alongside this report.",
   ];
@@ -170,7 +192,8 @@ export async function runStructuredPipeline(
 
   const synthetic = profile.synthetic === true || jobs.some((j) => j.synthetic === true);
   const report: StructuredReport = {
-    schema_version: "1",
+    schema_version: "2",
+    planning_policy: { contract_version: PLAN_CONTRACT_VERSION, target_fraction: PLANNING_TARGET_FRACTION },
     generator: "structured",
     mode: options.mode,
     model: session.config.model,

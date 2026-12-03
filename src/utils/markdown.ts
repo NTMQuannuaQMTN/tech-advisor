@@ -1,9 +1,13 @@
 import type {
+  AnyStructuredReport,
   BaselineReport,
+  GapReport,
   Recommendation,
+  RecommendationV1,
   StructuredReport,
 } from "../schemas/recommendation.ts";
 import { CRITERIA } from "../schemas/recommendation.ts";
+import { formatHours } from "../services/plan.ts";
 import { WEIGHTS } from "../services/rules.ts";
 
 /** Escapes raw HTML so untrusted text renders as text. */
@@ -24,24 +28,39 @@ const STATUS_LABEL: Record<string, string> = {
   unknown: "Unknown",
 };
 
-function renderRecommendation(rec: Recommendation, report: StructuredReport): string {
-  const gapsById = new Map(report.gaps.map((g) => [g.id, g]));
-  const gapLines = rec.targeted_gap_ids.map((id) => {
+function gapLines(rec: RecommendationV1 | Recommendation, gaps: GapReport[]): string[] {
+  const gapsById = new Map(gaps.map((g) => [g.id, g]));
+  return rec.targeted_gap_ids.map((id) => {
     const g = gapsById.get(id);
     return g ? `${id}: ${g.capability}` : id;
   });
+}
+
+function rubricDetails(rec: RecommendationV1 | Recommendation): string {
   const scoreRows = CRITERIA.map((c) => {
-    const adj = rec.score_adjustments.find((a) => a.criterion === c);
-    const note = adj ? `lowered from ${adj.from}: ${adj.reason}` : "";
-    return `| ${c} | ${WEIGHTS[c]}% | ${rec.scores[c]} | ${cell(note)} |`;
+    const notes = rec.score_adjustments.filter((a) => a.criterion === c).map((a) => `lowered from ${a.from}: ${a.reason}`);
+    return `| ${c} | ${WEIGHTS[c]}% | ${rec.scores[c]} | ${cell(notes.join("; "))} |`;
   }).join("\n");
+  return `<details><summary>Rubric scores (weighted ${rec.weighted_score} / 5 — a relative ranking aid, not a measure of employability)</summary>
+
+| Criterion | Weight | Score | Adjustment |
+|---|---:|---:|---|
+${scoreRows}
+
+${esc(rec.score_rationale)}
+
+</details>`;
+}
+
+/** Schema-v1 recommendation, rendered exactly as before the planning contract. */
+function renderLegacyRecommendation(rec: RecommendationV1, report: AnyStructuredReport): string {
   return `### ${rec.rank}. ${esc(rec.title)}
 
 ${esc(rec.summary)}
 
 **Why this fits you.** ${esc(rec.why_recommended)}
 
-- **Targets gaps:** ${esc(gapLines.join("; "))}
+- **Targets gaps:** ${esc(gapLines(rec, report.gaps).join("; "))}
 - **Supported by jobs:** ${esc(rec.supporting_job_ids.join(", "))}
 - **Matches interests:** ${rec.matched_interests.length ? esc(rec.matched_interests.join(", ")) : "—"}
 - **Required technical skills:** ${esc(rec.technologies.join(", "))}
@@ -66,19 +85,115 @@ ${list(rec.tradeoffs)}
 **Feasibility notes**
 ${list(rec.feasibility_warnings)}
 
-<details><summary>Rubric scores (weighted ${rec.weighted_score} / 5 — a relative ranking aid, not a measure of employability)</summary>
-
-| Criterion | Weight | Score | Adjustment |
-|---|---:|---:|---|
-${scoreRows}
-
-${esc(rec.score_rationale)}
-
-</details>
+${rubricDetails(rec)}
 `;
 }
 
-export function renderStructuredMarkdown(report: StructuredReport): string {
+/**
+ * Plan section for one schema-v2 recommendation: time plan, first task, core scope and
+ * boundaries, core milestones, completion criteria, then optional stretch work.
+ */
+export function renderPlanRecommendation(
+  rec: Recommendation,
+  report: Pick<StructuredReport, "gaps" | "time_budget">,
+): string {
+  const p = rec.plan;
+  const tb = report.time_budget;
+  const pct = Math.round(p.target_fraction * 100);
+  const role = rec.rank === 1 ? " — start here" : " — alternative";
+  const linked = rec.milestones.find((m) => m.id === rec.first_task.milestone_id);
+  const stretchHours =
+    p.stretch_estimated_hours === null ? "not estimated" : `~${formatHours(p.stretch_estimated_hours)}`;
+  const targetLine = p.within_target
+    ? `Core work is within the ${pct}% planning target (${formatHours(p.target_core_hours)} h).`
+    : `⚠ Core work is **above** the ${pct}% planning target (${formatHours(p.target_core_hours)} h): little buffer for setbacks. Consider moving work to stretch.`;
+  const milestones = rec.milestones
+    .map((m, i) => {
+      const marker = m.id === rec.first_task.milestone_id ? " ← first task is part of this milestone" : "";
+      return `${i + 1}. **${esc(m.id)} · ${esc(m.title)}** (~${formatHours(m.estimated_hours)} h · ${m.work_types.join(", ")}): ${esc(m.description)}${marker}`;
+    })
+    .join("\n");
+  const prereqs = rec.first_task.prerequisites.length ? esc(rec.first_task.prerequisites.join("; ")) : "none stated";
+  return `### ${rec.rank}. ${esc(rec.title)}${role}
+
+${esc(rec.summary)}
+
+**Why this fits you.** ${esc(rec.why_recommended)}
+
+- **Targets gaps:** ${esc(gapLines(rec, report.gaps).join("; "))}
+- **Supported by jobs:** ${esc(rec.supporting_job_ids.join(", "))}
+- **Matches interests:** ${rec.matched_interests.length ? esc(rec.matched_interests.join(", ")) : "—"}
+- **Required technical skills:** ${esc(rec.technologies.join(", "))}
+- **Difficulty:** ${rec.difficulty}
+
+**Time plan** _(estimates are proposed by the model; code only checks that they add up)_
+
+| | Hours |
+|---|---:|
+| Available (${formatHours(tb.hours_per_week)} h/week × ${formatHours(tb.weeks)} weeks) | ${formatHours(p.available_hours)} |
+| Core work (sum of core milestones; includes the first task) | ${formatHours(p.core_hours)} |
+| Buffer (available − core) | ${formatHours(p.buffer_hours)} (${p.buffer_percent}%) |
+| Optional stretch (outside core and buffer) | ${stretchHours} |
+
+${targetLine}
+
+**First task** (~${formatHours(rec.first_task.estimated_hours)} h, part of ${esc(rec.first_task.milestone_id)}${linked ? ` “${esc(linked.title)}”` : ""})
+
+${esc(rec.first_task.title)}
+
+- **Done when:** ${esc(rec.first_task.done_when)}
+- **Prerequisites:** ${prereqs}
+
+**Core scope (included)**
+${list(rec.core_features)}
+
+**Not in the core**
+${list(rec.scope_boundaries)}
+
+**Core milestones**
+${milestones}
+
+**Core is done when** (deliverables)
+${rec.portfolio_deliverables.map((d) => `- ${esc(d.deliverable)} — _verify:_ ${esc(d.how_to_verify)}`).join("\n")}
+
+**Optional stretch** (not needed to finish the core; ${stretchHours} h, not counted in core or buffer)
+${list(rec.stretch_features)}
+
+**Trade-offs**
+${list(rec.tradeoffs)}
+
+**Feasibility notes**
+${list(rec.feasibility_warnings)}
+
+${rubricDetails(rec)}
+`;
+}
+
+function renderRecommendationsSection(report: AnyStructuredReport): string {
+  if (report.recommendations.length === 0) {
+    return "## 5. Ranked project recommendations\n\n_No project passed validation. See rejected candidates below._";
+  }
+  if (report.schema_version === "1") {
+    const legacy = report.recommendations.map((r) => renderLegacyRecommendation(r, report)).join("\n");
+    return `## 5. Ranked project recommendations
+
+> **Legacy report (schema v1).** Generated before ready-to-start plans. It has no first task, scope
+> boundaries, buffer or separate stretch estimate, and none are inferred here. Its single hour estimate
+> was not split into core work, buffer and stretch.
+
+${legacy}`;
+  }
+  const first = report.recommendations[0]!;
+  const others = report.recommendations.length - 1;
+  return `## 5. Recommended project plan
+
+**Start with #1, “${esc(first.title)}”.** Begin with its first task (~${formatHours(first.first_task.estimated_hours)} h): ${esc(first.first_task.title)}
+${others > 0 ? `\n#1 ranked highest on the rubric; the ${others} alternative${others > 1 ? "s" : ""} below ${others > 1 ? "are" : "is a"} reasonable substitute${others > 1 ? "s" : ""} if it doesn't suit you. ` : "\n"}Rankings are a planning aid, not a prediction of hiring outcomes.
+
+${report.recommendations.map((r) => renderPlanRecommendation(r, report)).join("\n")}`;
+}
+
+export function renderStructuredMarkdown(report: AnyStructuredReport): string {
   const banner = [
     report.synthetic_input ? "> **Synthetic data.** This report was generated from synthetic test inputs." : "",
     report.mode === "mock" ? "> **Mock run.** Generated from recorded fixture responses, not a live model call." : "",
@@ -107,11 +222,6 @@ export function renderStructuredMarkdown(report: StructuredReport): string {
     )
     .join("\n");
 
-  const recs =
-    report.recommendations.length === 0
-      ? "_No project passed validation. See rejected candidates below._"
-      : report.recommendations.map((r) => renderRecommendation(r, report)).join("\n");
-
   const rejected =
     report.rejected_candidates.length === 0
       ? "_None._"
@@ -129,6 +239,8 @@ ${banner}
 - **Model:** ${esc(report.model)}
 
 ## 2. Target-role requirements (from the supplied job descriptions only)
+
+Each excerpt is checked to appear in the job text. That does not by itself prove the excerpt supports the listed requirement.
 
 | ID | Requirement | Category | Type | Jobs | Evidence |
 |---|---|---|---|---|---|
@@ -158,9 +270,7 @@ ${gapRows}
 
 ${list(report.profile_summary.uncertainties)}
 
-## 5. Ranked project recommendations
-
-${recs}
+${renderRecommendationsSection(report)}
 
 ## 6. Candidates not recommended
 
@@ -228,6 +338,10 @@ export interface BlindRecommendation {
   milestones: string[];
   portfolio_deliverables: string[];
   tradeoffs: string[];
+  /** Present only for outputs that contain a plan (schema-v2 structured). Never fabricated for others. */
+  time_plan?: string;
+  first_task?: string;
+  scope_boundaries?: string[];
 }
 
 export function renderBlindRecommendations(label: string, recs: BlindRecommendation[]): string {
@@ -245,11 +359,11 @@ ${esc(r.summary)}
 - **Related job IDs:** ${esc(r.supporting_job_ids.join(", ") || "—")}
 - **Technologies:** ${esc(r.technologies.join(", "))}
 - **Difficulty:** ${r.difficulty}
-- **Estimated effort:** ~${r.estimated_hours} hours
-
+- **Estimated effort:** ~${r.estimated_hours} hours${r.time_plan ? `\n- **Time plan:** ${esc(r.time_plan)}` : ""}
+${r.first_task ? `\n**First task:** ${esc(r.first_task)}\n` : ""}
 **Core features**
 ${list(r.core_features)}
-
+${r.scope_boundaries ? `\n**Not in the core**\n${list(r.scope_boundaries)}\n` : ""}
 **Stretch features**
 ${list(r.stretch_features)}
 

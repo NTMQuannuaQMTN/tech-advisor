@@ -2,9 +2,10 @@
  * Shared run logic for the CLI and the local web UI: session creation, running a pipeline,
  * and writing outputs + run records. Keeps both entry points behaving identically.
  */
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { runBaseline } from "./evaluation/baseline.ts";
+import { BASELINE_PROMPT_VERSION, runBaseline } from "./evaluation/baseline.ts";
 import type { JobsFile } from "./schemas/job.ts";
 import type { Profile } from "./schemas/profile.ts";
 import type { BaselineReport, StructuredReport } from "./schemas/recommendation.ts";
@@ -19,7 +20,8 @@ import {
   type Logger,
   type UsageSummary,
 } from "./services/llm.ts";
-import { runStructuredPipeline } from "./services/recommend.ts";
+import { PLAN_CONTRACT_VERSION } from "./services/plan.ts";
+import { STRUCTURED_PROMPT_VERSIONS, runStructuredPipeline } from "./services/recommend.ts";
 import { InputError } from "./utils/errors.ts";
 import { toJson, writeFileSafe } from "./utils/files.ts";
 import { renderBaselineMarkdown, renderStructuredMarkdown } from "./utils/markdown.ts";
@@ -27,7 +29,15 @@ import { renderBaselineMarkdown, renderStructuredMarkdown } from "./utils/markdo
 export interface SessionBundle {
   session: LlmSession;
   mode: "live" | "mock";
+  /** Non-secret settings this app requested (not provider defaults). Recorded in run metadata. */
+  requested: Record<string, unknown>;
 }
+
+/** Things the app does not send; their provider-side values are unknown and are not guessed. */
+const PROVIDER_DEFAULTS_NOT_RECORDED = [
+  "sampling parameters (temperature / top_p / top_k) are not sent; provider defaults apply",
+  "server-side decoding details beyond the call notes in this file",
+];
 
 export interface SessionOptions {
   mockDir?: string | undefined;
@@ -49,7 +59,27 @@ export function createSession(options: SessionOptions = {}): SessionBundle {
     transport = createLiveTransport(config, env);
   }
   const logger = options.logger ?? ((m: string) => process.stderr.write(`${m}\n`));
-  return { session: new LlmSession(config, transport, { logger }), mode: options.mockDir ? "mock" : "live" };
+  const requested: Record<string, unknown> = {
+    provider: config.provider,
+    model: config.model,
+    effort: config.effort ?? "(not sent)",
+    max_output_tokens: config.maxOutputTokens,
+    timeout_ms: config.timeoutMs,
+    max_calls_per_run: config.maxCallsPerRun,
+    max_retries: config.maxRetries,
+    max_parse_attempts: config.maxParseAttempts,
+    pricing_usd_per_mtok: config.pricing,
+    max_cost_usd: config.maxCostUsd,
+    ...(config.provider === "soclaas" ? { soclaas_structured_output: env.SOCLAAS_STRUCTURED_OUTPUT?.trim() || "auto" } : {}),
+    ...(options.mockDir ? { mock_dir: options.mockDir } : {}),
+  };
+  return { session: new LlmSession(config, transport, { logger }), mode: options.mockDir ? "mock" : "live", requested };
+}
+
+/** SHA-256 of the validated input as serialized by this app (not of the raw file bytes). */
+export function inputHashes(profile: Profile, jobs: JobsFile): { profile_sha256: string; jobs_sha256: string } {
+  const h = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+  return { profile_sha256: h(profile), jobs_sha256: h(jobs) };
 }
 
 export function errorMessage(err: unknown): string {
@@ -70,6 +100,8 @@ export function writeRunRecords(
       mode: bundle.mode,
       provider: bundle.session.config.provider,
       ...meta,
+      requested_settings: bundle.requested,
+      provider_defaults_not_recorded: PROVIDER_DEFAULTS_NOT_RECORDED,
       usage: bundle.session.usageSummary(),
       calls: bundle.session.callRecords,
     }),
@@ -82,6 +114,9 @@ export interface RunMeta {
   command: string;
   profile_id: string;
   input_files: Record<string, string>;
+  /** Filled in by executeRecommend / executeBaseline. */
+  versions?: Record<string, unknown>;
+  input_sha256?: { profile_sha256: string; jobs_sha256: string };
 }
 
 export interface RunResult<R> {
@@ -100,6 +135,11 @@ export async function executeRecommend(
   meta: RunMeta,
   overwrite: boolean,
 ): Promise<RunResult<StructuredReport>> {
+  meta = {
+    ...meta,
+    versions: { report_schema_version: "2", plan_contract_version: PLAN_CONTRACT_VERSION, prompts: STRUCTURED_PROMPT_VERSIONS },
+    input_sha256: inputHashes(profile, jobs),
+  };
   try {
     const report = await runStructuredPipeline(bundle.session, profile, jobs, { mode: bundle.mode });
     const markdown = renderStructuredMarkdown(report);
@@ -122,6 +162,11 @@ export async function executeBaseline(
   meta: RunMeta,
   overwrite: boolean,
 ): Promise<RunResult<BaselineReport>> {
+  meta = {
+    ...meta,
+    versions: { report_schema_version: "1", prompts: { baseline: BASELINE_PROMPT_VERSION } },
+    input_sha256: inputHashes(profile, jobs),
+  };
   try {
     const report = await runBaseline(bundle.session, profile, jobs, bundle.mode);
     const markdown = renderBaselineMarkdown(report);

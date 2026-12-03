@@ -121,7 +121,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
   const env = options.env ?? process.env;
   const outputRoot = options.outputRoot ?? "outputs/web";
   const examplesDir = options.examplesDir ?? "examples";
-  const mockDir = options.mockDir ?? path.join(examplesDir, "mock-llm", "student-001");
+  const mockDir = options.mockDir ?? path.join(examplesDir, "mock-llm", "plan-v1", "student-001");
   const fetchImpl = options.fetchImpl ?? fetch;
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 

@@ -36,6 +36,15 @@ function candidate(overrides: Partial<LlmCandidate> = {}): LlmCandidate {
   return { ...structuredClone(fixtureCandidates[0]!), ...overrides };
 }
 
+/** Replaces the core plan with one milestone of `hours` that covers every kind of work. */
+function withCoreHours(hours: number, overrides: Partial<LlmCandidate> = {}): LlmCandidate {
+  const c = candidate(overrides);
+  c.milestones = [{ id: "M1", title: "Core work", description: "All core work", estimated_hours: hours, work_types: ["setup", "implementation", "testing", "documentation", "demo"] }];
+  c.estimated_hours = hours;
+  c.first_task = { ...c.first_task!, milestone_id: "M1", estimated_hours: Math.min(1, hours) };
+  return c;
+}
+
 function rejectionReasons(c: LlmCandidate, context = ctx()): string[] {
   const r = evaluateCandidate(c, context);
   return r.accepted ? [] : r.rejected.reasons;
@@ -59,39 +68,33 @@ describe("candidate rejection rules", () => {
   });
 
   it("rejects candidates that exceed the time budget", () => {
-    expect(rejectionReasons(candidate({ estimated_hours: 40 })).join()).toMatch(/exceeds time budget/);
+    expect(rejectionReasons(withCoreHours(40)).join()).toMatch(/exceeds time budget \(40h/);
   });
 
-  it("uses milestone totals when they exceed the headline estimate", () => {
-    const c = candidate({
-      estimated_hours: 20,
-      milestones: [
-        { title: "a", description: "a", estimated_hours: 20 },
-        { title: "b", description: "b", estimated_hours: 20 },
-      ],
-    });
-    expect(rejectionReasons(c).join()).toMatch(/exceeds time budget \(40h/);
+  // plan-v1: a milestone total that disagrees with the core estimate is rejected (it used to be silently adopted).
+  it("rejects a core estimate that disagrees with the milestone total", () => {
+    const c = candidate({ estimated_hours: 15 });
+    expect(rejectionReasons(c).join()).toMatch(/disagrees with the core milestone total 21h/);
   });
 
-  it("flags tight budgets and caps feasibility", () => {
-    const r = evaluateCandidate(candidate({ estimated_hours: 30, milestones: [{ title: "m", description: "d", estimated_hours: 30 }] }), ctx());
+  // plan-v1: the 85% "tight budget" cap became the 70% planning target.
+  it("flags plans above the 70% planning target and caps feasibility", () => {
+    const r = evaluateCandidate(withCoreHours(26), ctx());
     expect(r.accepted).toBe(true);
     if (r.accepted) {
       expect(r.recommendation.scores.feasibility).toBe(3);
-      expect(r.recommendation.feasibility_warnings.join()).toMatch(/budget/);
+      expect(r.recommendation.feasibility_warnings.join()).toMatch(/planning target/);
     }
   });
 
   it("rejects non-positive time estimates", () => {
-    expect(rejectionReasons(candidate({ estimated_hours: 0, milestones: [{ title: "m", description: "d", estimated_hours: 0 }] })).join()).toMatch(
-      /non-positive/,
-    );
+    expect(rejectionReasons(withCoreHours(0)).join()).toMatch(/non-positive/);
   });
 
   it("rejects unrealistic scope and penalises crowded scope", () => {
     const many = Array.from({ length: 12 }, (_, i) => `feature ${i}`);
     expect(rejectionReasons(candidate({ core_features: many })).join()).toMatch(/unrealistic scope/);
-    const r = evaluateCandidate(candidate({ core_features: many.slice(0, 8), estimated_hours: 12, milestones: [{ title: "m", description: "d", estimated_hours: 12 }] }), ctx());
+    const r = evaluateCandidate(withCoreHours(12, { core_features: many.slice(0, 8) }), ctx());
     expect(r.accepted && r.recommendation.scores.feasibility).toBe(2);
   });
 

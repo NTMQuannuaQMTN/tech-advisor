@@ -1,0 +1,137 @@
+{
+  "capabilities": [
+    {
+      "name": "REST API development",
+      "requirement_ids": ["req-1"],
+      "status": "demonstrated_from_user_description",
+      "profile_evidence": [
+        { "source": "project", "source_name": "Task Management API", "excerpt": "REST API with authentication and CRUD functionality" }
+      ],
+      "note": "Described by the user; no repository link to inspect."
+    },
+    {
+      "name": "Relational data modeling",
+      "requirement_ids": ["req-2"],
+      "status": "demonstrated_from_user_description",
+      "profile_evidence": [
+        { "source": "project", "source_name": "Task Management API", "excerpt": "Created relational database models" },
+        { "source": "skill", "source_name": "PostgreSQL", "excerpt": "PostgreSQL" }
+      ],
+      "note": "Self-assessed as beginner in PostgreSQL."
+    },
+    {
+      "name": "TypeScript",
+      "requirement_ids": ["req-7"],
+      "status": "claimed_only",
+      "profile_evidence": [{ "source": "skill", "source_name": "TypeScript", "excerpt": "TypeScript" }],
+      "note": "The Task Management API lists Node.js and Express but not TypeScript."
+    },
+    {
+      "name": "Automated testing",
+      "requirement_ids": ["req-3"],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": "No project mentions tests."
+    },
+    {
+      "name": "Caching / Redis",
+      "requirement_ids": ["req-4", "req-5"],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": null
+    },
+    {
+      "name": "Distributed systems",
+      "requirement_ids": ["req-6"],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": "Listed as an interest, not as a skill or project."
+    },
+    {
+      "name": "Docker",
+      "requirement_ids": ["req-8"],
+      "status": "demonstrated_from_user_description",
+      "profile_evidence": [
+        { "source": "project", "source_name": "Task Management API", "excerpt": "Containerized the API with Docker" }
+      ],
+      "note": "FIXTURE NOTE: deliberately unsupported excerpt; post-processing must downgrade this status."
+    },
+    {
+      "name": "CI/CD",
+      "requirement_ids": ["req-9"],
+      "status": "not_evidenced",
+      "profile_evidence": [],
+      "note": null
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-1",
+      "capability": "Automated testing of backend services",
+      "requirement_ids": ["req-3"],
+      "classification": "not_evidenced",
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-001 explicitly asks candidates to implement automated testing, and none of the described projects mention tests.",
+      "confidence": "medium",
+      "priority": "high"
+    },
+    {
+      "id": "gap-2",
+      "capability": "Caching with Redis",
+      "requirement_ids": ["req-4", "req-5"],
+      "classification": "not_evidenced",
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-001 mentions understanding caching and job-002 lists Redis; the profile mentions neither.",
+      "confidence": "medium",
+      "priority": "high"
+    },
+    {
+      "id": "gap-3",
+      "capability": "Containerization and CI/CD",
+      "requirement_ids": ["req-8", "req-9"],
+      "classification": "not_evidenced",
+      "existing_profile_evidence": [],
+      "why_it_matters": "job-002 lists Docker and CI/CD among the tools used to develop its services.",
+      "confidence": "medium",
+      "priority": "medium"
+    },
+    {
+      "id": "gap-4",
+      "capability": "TypeScript used in a backend project",
+      "requirement_ids": ["req-7", "req-1"],
+      "classification": "claimed_only",
+      "existing_profile_evidence": ["TypeScript self-assessed as intermediate"],
+      "why_it_matters": "job-002 names TypeScript; the user's only described backend project lists Node.js and Express without TypeScript.",
+      "confidence": "medium",
+      "priority": "medium"
+    },
+    {
+      "id": "gap-5",
+      "capability": "Distributed systems fundamentals (asynchronous processing, failure handling)",
+      "requirement_ids": ["req-6", "req-10"],
+      "classification": "not_evidenced",
+      "existing_profile_evidence": ["Listed as an interest"],
+      "why_it_matters": "job-001 asks for an understanding of distributed systems and job-002 for scalable services; the profile shows interest but no described project work.",
+      "confidence": "low",
+      "priority": "medium"
+    },
+    {
+      "id": "gap-6",
+      "capability": "Kubernetes",
+      "requirement_ids": ["req-99"],
+      "classification": "not_evidenced",
+      "existing_profile_evidence": [],
+      "why_it_matters": "FIXTURE NOTE: references an unknown requirement; post-processing must drop this gap.",
+      "confidence": "low",
+      "priority": "low"
+    }
+  ],
+  "existing_project_themes": [
+    { "project_name": "Task Management API", "themes": ["REST CRUD API", "JWT authentication", "relational data modeling"] }
+  ],
+  "uncertainties": [
+    "No repository link is provided, so code quality and testing practices cannot be assessed.",
+    "Depth of PostgreSQL experience beyond basic models is unclear (self-assessed beginner).",
+    "It is not stated whether TypeScript was used in any project."
+  ]
+}

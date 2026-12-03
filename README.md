@@ -137,13 +137,13 @@ All example profiles and jobs are **synthetic**:
 
 ### Quick start (offline, no API key)
 
-Recorded fixture responses exist for `student-001` (`examples/mock-llm/student-001/`; see the README there):
+Recorded fixture responses exist for `student-001` (`examples/mock-llm/plan-v1/student-001/`; see the README there). The older `examples/mock-llm/student-001/` fixtures predate the planning contract and are kept only as legacy fixtures:
 
 ```bash
 npm run recommend -- --profile examples/profiles/student-001.json --jobs examples/jobs/backend-internships.json \
-  --output outputs/student-001 --mock examples/mock-llm/student-001
+  --output outputs/student-001 --mock examples/mock-llm/plan-v1/student-001
 npm run baseline -- --profile examples/profiles/student-001.json --jobs examples/jobs/backend-internships.json \
-  --output outputs/baseline-001 --mock examples/mock-llm/student-001
+  --output outputs/baseline-001 --mock examples/mock-llm/plan-v1/student-001
 npm run evaluate -- --structured outputs/student-001/report.json --baseline outputs/baseline-001/report.json \
   --profile examples/profiles/student-001.json --jobs examples/jobs/backend-internships.json
 ```
@@ -184,6 +184,28 @@ The web UI is a testing aid, not a product frontend. It has no accounts or persi
 - Logs show ids, counts and token usage only; no profile contents.
 - If a live run fails after spending tokens, `run-metadata.json` (with `outcome: "failed"`) and
   `raw-llm-outputs.json` are still written.
+
+## Ready-to-start plans
+
+Each structured recommendation is a ready-to-start plan (contract `plan-v1`, report schema v2).
+Full details are in [`docs/planning-contract.md`](docs/planning-contract.md).
+
+- **Core scope:** included features, explicit boundaries, and core-only milestones that include
+  setup, testing, documentation and demo work.
+- **Time plan (computed by code):** available hours (h/week × weeks), core hours (the sum of the
+  core milestones), buffer (available − core), and a planning target of 70% of available hours.
+  Plans above the target get a buffer warning and feasibility capped at 3. Plans above the
+  available hours are rejected. Smaller plans are never inflated.
+- **Optional stretch:** listed and estimated separately, never needed to finish the core.
+- **First task:** one concrete action of at most 2 hours, inside a named core milestone, with an
+  observable "done when" and any prerequisites.
+
+The report says which project to **start with** (the top-ranked one) and keeps the alternatives.
+Estimates are model proposals: code checks consistency, not realism. Schema-v1 reports remain
+readable under a legacy notice, with no plan data inferred.
+
+Hand-written planning examples for all five synthetic profiles (and a 4.5-hour budget) are in
+`examples/planning/`.
 
 ## Output format
 
@@ -230,6 +252,11 @@ Full rubric: [`docs/evaluation-rubric.md`](docs/evaluation-rubric.md).
    Incomplete ratings are rejected, so the tool never invents a rating.
 5. Optional `--llm-judge` (in step 2) adds LLM ratings, reported **separately** as a secondary signal. They are not independent proof.
 
+**Comparing two pipeline versions.** `npm run evaluate -- --treatment new/report.json --control old/report.json --profile … --jobs …`
+builds the same blind packet from two structured reports (schema v1 or v2), e.g. the planning contract against the
+previous pipeline. The answer key records the comparison and any visible differences (caveats), and scoring reports
+treatment − control. See [`docs/evaluation-rubric.md`](docs/evaluation-rubric.md#comparing-two-structured-reports-treatment-vs-control).
+
 **Baseline design.** The baseline prompt is: *"Based on this student's profile and target jobs, recommend
 three technical projects that would improve their portfolio."* It gets the same profile and job data, the same
 model, effort and token limit, and the same untrusted-data safety rules. It gets no gap analysis, rubric or
@@ -263,7 +290,7 @@ comparison is conservative.
 
 ```bash
 npm run typecheck
-npm test            # 125 tests, no network, no API key needed
+npm test            # 204 tests, no network, no API key needed
 npm run build       # emits dist/ (node dist/cli.js … works the same)
 RUN_LLM_INTEGRATION=1 npm run test:integration   # optional, live API, costs money; needs pricing + LLM_MAX_COST_USD
 ```

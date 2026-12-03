@@ -3,7 +3,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { preparePacket, renderSummaryMarkdown, runLlmJudge, scoreRatings } from "./evaluation/compare.ts";
+import {
+  preparePacket,
+  prepareTreatmentControlPacket,
+  renderSummaryMarkdown,
+  runLlmJudge,
+  scoreRatings,
+  type Packet,
+} from "./evaluation/compare.ts";
 import { AnswerKeySchema, RatingsFileSchema } from "./evaluation/rubric.ts";
 import {
   createSession,
@@ -16,7 +23,7 @@ import {
 } from "./runner.ts";
 import { JobsFileSchema, type JobsFile } from "./schemas/job.ts";
 import { ProfileSchema, type Profile } from "./schemas/profile.ts";
-import { BaselineReportSchema, StructuredReportSchema } from "./schemas/recommendation.ts";
+import { AnyStructuredReportSchema, BaselineReportSchema } from "./schemas/recommendation.ts";
 import { redact } from "./services/llm.ts";
 import { AppError, InputError } from "./utils/errors.ts";
 import { prepareOutputDir, readJsonFile, toJson, writeFileSafe } from "./utils/files.ts";
@@ -25,11 +32,15 @@ const USAGE = `Usage:
   node src/cli.ts recommend --profile <file> --jobs <file> --output <dir> [--mock <dir>] [--overwrite]
   node src/cli.ts baseline  --profile <file> --jobs <file> --output <dir> [--mock <dir>] [--overwrite]
   node src/cli.ts evaluate  --structured <report.json> --baseline <report.json> [--profile <file> --jobs <file>] [--output <dir>] [--seed <s>] [--llm-judge] [--mock <dir>] [--overwrite]
+  node src/cli.ts evaluate  --treatment <report.json> --control <report.json> [--profile <file> --jobs <file>] [--output <dir>] [--seed <s>] [--llm-judge] [--mock <dir>] [--overwrite]
   node src/cli.ts evaluate  --ratings <file> [--ratings <file> ...] --key <file> [--key <file> ...] [--output <dir>] [--overwrite]
 
 Options:
   --mock <dir>   Replay recorded LLM responses from <dir>/<stage>.json instead of calling the API.
   --overwrite    Allow replacing results in a non-empty output directory.
+  --treatment / --control
+                 Compare two structured reports (schema v1 or v2), e.g. a new pipeline version (treatment)
+                 against the old one (control). Same blind packet, rubric and scoring as --structured/--baseline.
 `;
 
 const log = (msg: string) => process.stderr.write(`${msg}\n`);
@@ -89,6 +100,8 @@ async function cmdEvaluate(args: string[]): Promise<void> {
     options: {
       structured: { type: "string" },
       baseline: { type: "string" },
+      treatment: { type: "string" },
+      control: { type: "string" },
       profile: { type: "string" },
       jobs: { type: "string" },
       seed: { type: "string" },
@@ -116,27 +129,52 @@ async function cmdEvaluate(args: string[]): Promise<void> {
     return;
   }
 
-  // Mode 1: prepare a blind comparison packet.
-  const structuredPath = requireArg(values, "structured");
-  const baselinePath = requireArg(values, "baseline");
-  const structured = readJsonFile(structuredPath, StructuredReportSchema, "structured report");
-  const baseline = readJsonFile(baselinePath, BaselineReportSchema, "baseline report");
+  // Mode 1: prepare a blind comparison packet (structured vs baseline, or treatment vs control).
+  const pairFlags = { sb: Boolean(values.structured || values.baseline), tc: Boolean(values.treatment || values.control) };
+  if (pairFlags.sb && pairFlags.tc) {
+    throw new InputError("Use either --structured/--baseline or --treatment/--control, not both.");
+  }
   const profile = values.profile ? readJsonFile(values.profile, ProfileSchema, "profile") : null;
   const jobs = values.jobs ? readJsonFile(values.jobs, JobsFileSchema, "jobs") : null;
+  const seed = values.seed ?? randomUUID();
+  let packet: Packet;
+  let defaultOutDir: string;
+  if (pairFlags.tc) {
+    const treatmentPath = requireArg(values, "treatment");
+    const controlPath = requireArg(values, "control");
+    const treatment = readJsonFile(treatmentPath, AnyStructuredReportSchema, "treatment report");
+    const control = readJsonFile(controlPath, AnyStructuredReportSchema, "control report");
+    const tc = prepareTreatmentControlPacket({
+      treatment,
+      control,
+      profile,
+      jobs,
+      seed,
+      sources: { treatment: treatmentPath, control: controlPath },
+    });
+    for (const c of tc.key.caveats) log(`Caveat (recorded in the answer key): ${c}`);
+    packet = tc;
+    defaultOutDir = `outputs/evaluation-tc-${treatment.profile_id}`;
+  } else {
+    const structuredPath = requireArg(values, "structured");
+    const baselinePath = requireArg(values, "baseline");
+    const structured = readJsonFile(structuredPath, AnyStructuredReportSchema, "structured report");
+    const baseline = readJsonFile(baselinePath, BaselineReportSchema, "baseline report");
+    packet = preparePacket({
+      structured,
+      baseline,
+      profile,
+      jobs,
+      seed,
+      sources: { structured: structuredPath, baseline: baselinePath },
+    });
+    defaultOutDir = `outputs/evaluation-${structured.profile_id}`;
+  }
   if (!profile || !jobs) {
     log("Note: pass --profile and --jobs to embed the inputs in the review packet (reviewers need them).");
   }
   const bundle: SessionBundle | null = values["llm-judge"] ? createSession({ mockDir: values.mock, logger: log }) : null;
-  const seed = values.seed ?? randomUUID();
-  const packet = preparePacket({
-    structured,
-    baseline,
-    profile,
-    jobs,
-    seed,
-    sources: { structured: structuredPath, baseline: baselinePath },
-  });
-  const outDir = values.output ?? `outputs/evaluation-${structured.profile_id}`;
+  const outDir = values.output ?? defaultOutDir;
   prepareOutputDir(outDir, values.overwrite);
   writeFileSafe(path.join(outDir, "reviewer", "blind-packet.md"), packet.markdown, values.overwrite);
   writeFileSafe(path.join(outDir, "reviewer", "ratings-template.json"), toJson(packet.template), values.overwrite);

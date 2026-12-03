@@ -13,5 +13,5 @@ export function parsedProfile(overrides: Record<string, unknown> = {}): Profile 
   return ProfileSchema.parse({ ...baseProfile(), ...overrides });
 }
 export function mockResponse(stage: string): unknown {
-  return JSON.parse(readFileSync(`examples/mock-llm/student-001/${stage}.json`, "utf8"));
+  return JSON.parse(readFileSync(`examples/mock-llm/plan-v1/student-001/${stage}.json`, "utf8"));
 }

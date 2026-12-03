@@ -9,12 +9,12 @@ import type {
   Scores,
 } from "../schemas/recommendation.ts";
 import { textSimilarity, unique } from "../utils/text.ts";
+import { PLANNING_TARGET_FRACTION, checkCandidatePlan } from "./plan.ts";
 import {
   DUPLICATE_SIMILARITY,
   MAX_CORE_FEATURES,
   MIN_HOURS_PER_CORE_FEATURE,
   MIN_WEIGHTED_SCORE,
-  TIGHT_BUDGET_FRACTION,
   findHiringProbabilityClaims,
   findUnsupportedSkillClaims,
   isNearDuplicateTitle,
@@ -45,10 +45,12 @@ export function candidateText(c: LlmCandidate): string {
     c.why_recommended,
     c.score_rationale,
     ...c.core_features,
+    ...c.scope_boundaries,
     ...c.stretch_features,
     ...c.tradeoffs,
     ...c.milestones.map((m) => `${m.title} ${m.description}`),
     ...c.portfolio_deliverables.map((d) => `${d.deliverable} ${d.how_to_verify}`),
+    ...(c.first_task ? [c.first_task.title, c.first_task.done_when, ...c.first_task.prerequisites] : []),
   ].join("\n");
 }
 
@@ -86,21 +88,18 @@ export function evaluateCandidate(c: LlmCandidate, ctx: RankingContext): Candida
   }
   if (gapIds.length > 0 && jobIds.length === 0) reasons.push("unsupported job relevance: no cited job is traceable through its targeted gaps");
 
-  // --- Time budget -----------------------------------------------------------------------
-  const milestoneHours = c.milestones.reduce((sum, m) => sum + Math.max(0, m.estimated_hours), 0);
-  if (!(c.estimated_hours > 0)) reasons.push("non-positive time estimate");
-  if (c.milestones.some((m) => !(m.estimated_hours > 0))) warnings.push("Some milestones have no positive hour estimate.");
-  let hours = c.estimated_hours;
-  if (milestoneHours > c.estimated_hours * 1.2) {
-    warnings.push(`Milestones sum to ${milestoneHours}h, above the ${c.estimated_hours}h estimate; using ${milestoneHours}h.`);
-    hours = milestoneHours;
+  // --- Ready-to-start plan: core hours, budget, buffer, stretch, first task (see plan.ts) ----
+  const planCheck = checkCandidatePlan(c, ctx.budgetHours);
+  reasons.push(...planCheck.reasons);
+  warnings.push(...planCheck.warnings);
+  if (planCheck.aboveTarget) {
+    lower("feasibility", 3, `core plan above the ${Math.round(PLANNING_TARGET_FRACTION * 100)}% planning target (little buffer)`);
   }
-  if (hours > ctx.budgetHours) {
-    reasons.push(`exceeds time budget (${hours}h estimated vs ${ctx.budgetHours}h available)`);
-  } else if (hours > ctx.budgetHours * TIGHT_BUDGET_FRACTION) {
-    warnings.push(`Uses ${hours}h of the ${ctx.budgetHours}h budget; little slack for setbacks.`);
-    lower("feasibility", 3, "estimate uses more than 85% of the time budget");
+  if (planCheck.missingWorkTypes.length > 0) {
+    lower("feasibility", scores.feasibility - 1, "core milestones omit setup/testing/documentation/demo work");
   }
+  // Core hours are the milestone total computed by code.
+  const hours = planCheck.plan?.core_hours ?? c.estimated_hours;
 
   // --- Scope realism -----------------------------------------------------------------------
   if (c.core_features.length > MAX_CORE_FEATURES) {
@@ -149,8 +148,9 @@ export function evaluateCandidate(c: LlmCandidate, ctx: RankingContext): Candida
   const odds = findHiringProbabilityClaims(text);
   if (odds.length > 0) reasons.push(`states hiring probabilities or guarantees ("${odds[0]}")`);
 
-  if (reasons.length > 0) {
-    return { accepted: false, rejected: { candidate_id: c.id, title: c.title, reasons } };
+  if (reasons.length > 0 || planCheck.plan === null || c.first_task === null) {
+    const all = reasons.length > 0 ? reasons : ["no usable core plan"];
+    return { accepted: false, rejected: { candidate_id: c.id, title: c.title, reasons: all } };
   }
 
   const score = weightedScore(scores);
@@ -175,8 +175,12 @@ export function evaluateCandidate(c: LlmCandidate, ctx: RankingContext): Candida
       estimated_hours: hours,
       difficulty: c.difficulty,
       core_features: c.core_features,
+      scope_boundaries: c.scope_boundaries.filter((b) => b.trim() !== ""),
       stretch_features: c.stretch_features,
-      milestones: c.milestones,
+      // Ids are trimmed once here so the report's references match exactly.
+      milestones: c.milestones.map((m) => ({ ...m, id: m.id.trim() })),
+      first_task: { ...c.first_task, milestone_id: c.first_task.milestone_id.trim() },
+      plan: planCheck.plan,
       portfolio_deliverables: observable,
       tradeoffs: c.tradeoffs,
       proposed_scores: c.proposed_scores,

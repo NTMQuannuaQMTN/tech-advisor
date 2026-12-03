@@ -1,0 +1,201 @@
+{
+  "label": "MANUALLY AUTHORED planning example (fixture). Not model output. Demonstrates the plan-v1 contract and its rendering; it is not evidence that a model will produce plans like this.",
+  "profile": "examples/profiles/ml-003-aspiring-ml.json",
+  "profile_overrides": {},
+  "jobs": "examples/jobs/ml-engineering.json",
+  "gaps": [
+    {
+      "id": "gap-1",
+      "capability": "Training NLP models with PyTorch and Transformers",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-1"
+      ],
+      "relevant_job_ids": [
+        "ml-201"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "ml-201",
+          "excerpt": "Train and evaluate NLP models with PyTorch and Hugging Face Transformers"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "ml-201 asks for NLP model training; PyTorch is self-rated beginner."
+    },
+    {
+      "id": "gap-2",
+      "capability": "Packaging a model behind a tested REST API",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-2"
+      ],
+      "relevant_job_ids": [
+        "ml-201"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "ml-201",
+          "excerpt": "Package models behind a REST API"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "ml-201 asks for a REST API and tests for preprocessing code."
+    },
+    {
+      "id": "gap-3",
+      "capability": "Containerized model deployment",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "medium",
+      "requirement_ids": [
+        "req-3"
+      ],
+      "relevant_job_ids": [
+        "ml-202"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "ml-202",
+          "excerpt": "Docker"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "ml-202 asks for Docker-based deployment."
+    }
+  ],
+  "candidate": {
+    "id": "cand-1",
+    "title": "Reproducible Text-Classification Pipeline Behind a Tested API",
+    "summary": "Fine-tune a small transformer on a public text dataset on CPU, track experiments locally, and serve predictions from a Dockerized FastAPI endpoint.",
+    "why_recommended": "Moves you from notebook work (house-price notebook; self-reported) to the training, packaging and testing that ml-201 and ml-202 describe, using NLP to match your interest. Sized for a 16 GB laptop with no paid GPU.",
+    "targeted_gap_ids": [
+      "gap-1",
+      "gap-2",
+      "gap-3"
+    ],
+    "supporting_job_ids": [
+      "ml-201",
+      "ml-202"
+    ],
+    "matched_interests": [
+      "Natural language processing",
+      "Model deployment"
+    ],
+    "technologies": [
+      "Python",
+      "PyTorch",
+      "Hugging Face Transformers",
+      "MLflow",
+      "FastAPI",
+      "Docker",
+      "pytest"
+    ],
+    "estimated_hours": 40,
+    "difficulty": "intermediate",
+    "core_features": [
+      "Data preparation script with unit-tested text cleaning",
+      "Fine-tuning of DistilBERT on a CPU-sized subset with MLflow tracking",
+      "FastAPI /predict endpoint with input validation",
+      "Dockerfile that serves the saved model"
+    ],
+    "scope_boundaries": [
+      "Small model and dataset subset only; no GPU training or hyper-parameter sweeps",
+      "No drift monitoring or cloud deployment"
+    ],
+    "stretch_features": [
+      "Data-drift report comparing new inputs to the training data",
+      "Model registry with versioned releases"
+    ],
+    "stretch_estimated_hours": 12,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Setup and tested data preparation",
+        "description": "Project layout, dataset download script, text-cleaning functions with pytest cases.",
+        "estimated_hours": 8,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "CPU fine-tuning with tracking",
+        "description": "Fine-tune DistilBERT on a subset, log runs and metrics in MLflow, save the best model.",
+        "estimated_hours": 14,
+        "work_types": [
+          "implementation"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "API and container",
+        "description": "FastAPI /predict endpoint, request validation tests and a Dockerfile.",
+        "estimated_hours": 10,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M4",
+        "title": "Model card and demo",
+        "description": "README model card (data, metrics, limits) and a recorded curl demo against the container.",
+        "estimated_hours": 8,
+        "work_types": [
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Write the text-cleaning function and three pytest cases for it",
+      "milestone_id": "M1",
+      "estimated_hours": 1.5,
+      "done_when": "`pytest tests/test_preprocess.py` shows 3 passing tests",
+      "prerequisites": [
+        "Python 3.11 in a virtual environment"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Dockerized prediction API",
+        "how_to_verify": "Reviewer runs `docker run -p 8000:8000 classifier` and `curl` returns a label and score."
+      },
+      {
+        "deliverable": "Tracked training runs and model card",
+        "how_to_verify": "MLflow UI lists the runs; the README model card reports the evaluation metric."
+      }
+    ],
+    "tradeoffs": [
+      "CPU training limits accuracy; the focus is a reproducible pipeline, not state-of-the-art results"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 5,
+      "personalization": 4,
+      "feasibility": 4,
+      "technical_depth": 4,
+      "actionability": 4
+    },
+    "score_rationale": "Covers training, packaging and Docker requirements within the planning target."
+  },
+  "expect": {
+    "accepted": true,
+    "within_target": true,
+    "available_hours": 60,
+    "core_hours": 40,
+    "buffer_hours": 20
+  }
+}

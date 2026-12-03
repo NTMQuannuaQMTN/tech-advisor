@@ -48,13 +48,39 @@ Plus `overall_preference`: `"A"`, `"B"` or `"tie"`. Which output would you rathe
 
 ## Interpreting results
 
-- Report per-criterion means, the structured-minus-baseline difference, count totals and preference
+- Report per-criterion means, the structured-minus-baseline (or treatment-minus-control) difference, count totals and preference
   counts **with the number of ratings, packets and reviewers**.
 - With a handful of profiles and reviewers, treat results as directional. Do not claim statistical
   significance. A meaningful next step is ≥ 10 profiles × ≥ 3 reviewers each.
 - Look at reviewer notes: *why* one output was preferred matters more than a 0.3-point mean difference.
 - The hypothesis is **not** supported if the structured output wins only on traceability (which it is
   designed to display) but not on relevance, personalization or feasibility.
+
+## Comparing two structured reports (treatment vs control)
+
+To test a change to the structured pipeline itself (e.g. the ready-to-start planning contract against
+the previous version), compare two structured reports instead of structured vs baseline:
+
+```bash
+npm run evaluate -- --treatment new/report.json --control old/report.json --profile … --jobs …
+```
+
+- Either report may be schema v1 or v2. Same profile and same model are required (as above); identical
+  reports are refused. `--structured/--baseline` and `--treatment/--control` cannot be mixed.
+- The packet, rubric, ratings template and optional `--llm-judge` are the same. The answer key records
+  `comparison: "treatment_vs_control"`, both sources, both schema versions and **caveats**: visible
+  differences that may let reviewers tell the outputs apart (e.g. only a v2 report shows a time plan and
+  first task; different recommendation counts). Caveats are for the coordinator and are repeated in the summary.
+- Scoring is unchanged (`--ratings … --key …`). The summary reports treatment − control. Keys from the two
+  comparison types cannot be scored together; score each comparison separately.
+- Pair runs deliberately: one treatment and one control report per packet, each made with the same inputs and
+  model settings (pin `SOCLAAS_STRUCTURED_OUTPUT` when using SoCLaaS). Use a new seed per packet.
+- **Blindness is weaker than for structured vs baseline** when the schema versions differ, because the
+  plan fields are the change being tested. Read actionability and feasibility differences with that in mind.
+  Job relevance, personalization and unsupported-claim counts are less affected.
+
+Answer keys written before this option existed have no `comparison` field. They are read as
+structured vs baseline, and their packets and summaries are produced exactly as before.
 
 ## Known threats to validity
 

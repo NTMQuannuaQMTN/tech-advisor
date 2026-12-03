@@ -82,21 +82,61 @@ export const RatingsFileSchema = z
   .strict();
 export type RatingsFile = z.infer<typeof RatingsFileSchema>;
 
-export const SystemNameSchema = z.enum(["structured", "baseline"]);
+export const SystemNameSchema = z.enum(["structured", "baseline", "treatment", "control"]);
 export type SystemName = z.infer<typeof SystemNameSchema>;
 
-export const AnswerKeySchema = z
+/**
+ * Supported comparisons. Differences are always reported as primary − reference.
+ * - structured_vs_baseline: structured pipeline vs the generic single-prompt baseline.
+ * - treatment_vs_control: two structured reports, e.g. a new pipeline version (treatment) vs the old one (control).
+ */
+export const COMPARISONS = {
+  structured_vs_baseline: { primary: "structured", reference: "baseline" },
+  treatment_vs_control: { primary: "treatment", reference: "control" },
+} as const satisfies Record<string, { primary: SystemName; reference: SystemName }>;
+export type ComparisonName = keyof typeof COMPARISONS;
+export type PrimaryOf<C extends ComparisonName> = (typeof COMPARISONS)[C]["primary"];
+export type ReferenceOf<C extends ComparisonName> = (typeof COMPARISONS)[C]["reference"];
+
+const KEY_COMMON = {
+  warning: z.string(),
+  packet_id: z.string(),
+  profile_id: z.string(),
+  seed: z.string(),
+};
+
+/** Structured vs baseline. Keys written before treatment/control support have no `comparison` field. */
+const StructuredBaselineKeySchema = z
   .object({
-    warning: z.string(),
-    packet_id: z.string(),
-    profile_id: z.string(),
-    seed: z.string(),
-    assignment: z.object({ A: SystemNameSchema, B: SystemNameSchema }).strict(),
+    ...KEY_COMMON,
+    comparison: z.literal("structured_vs_baseline").optional(),
+    assignment: z.object({ A: z.enum(["structured", "baseline"]), B: z.enum(["structured", "baseline"]) }).strict(),
     sources: z.object({ structured: z.string(), baseline: z.string() }).strict(),
   })
-  .strict()
+  .strict();
+
+/** Two structured reports. `caveats` records differences reviewers can see (coordinator only). */
+const TreatmentControlKeySchema = z
+  .object({
+    ...KEY_COMMON,
+    comparison: z.literal("treatment_vs_control"),
+    assignment: z.object({ A: z.enum(["treatment", "control"]), B: z.enum(["treatment", "control"]) }).strict(),
+    sources: z.object({ treatment: z.string(), control: z.string() }).strict(),
+    schema_versions: z.object({ treatment: z.string(), control: z.string() }).strict(),
+    caveats: z.array(z.string()),
+  })
+  .strict();
+
+export const AnswerKeySchema = z
+  .union([StructuredBaselineKeySchema, TreatmentControlKeySchema])
   .refine((k) => k.assignment.A !== k.assignment.B, "assignment must map A and B to different systems");
 export type AnswerKey = z.infer<typeof AnswerKeySchema>;
+export type StructuredBaselineKey = z.infer<typeof StructuredBaselineKeySchema>;
+export type TreatmentControlKey = z.infer<typeof TreatmentControlKeySchema>;
+
+export function comparisonOf(key: AnswerKey): ComparisonName {
+  return key.comparison ?? "structured_vs_baseline";
+}
 
 /** Blank template: every rating is null so nothing can be mistaken for a real score. */
 export function blankRatingsTemplate(packetId: string): Record<string, unknown> {

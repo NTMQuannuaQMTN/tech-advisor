@@ -14,8 +14,7 @@ export const WEIGHTS: Readonly<Record<Criterion, number>> = {
 export const MIN_WEIGHTED_SCORE = 2.5;
 /** Title similarity (token Jaccard) at or above which two projects count as near-duplicates. */
 export const DUPLICATE_SIMILARITY = 0.5;
-/** Fraction of the total time budget above which a project is flagged as "tight". */
-export const TIGHT_BUDGET_FRACTION = 0.85;
+/* The old 85% "tight budget" threshold was replaced by the 70% planning target in plan.ts (plan-v1). */
 /** Minimum hours per core feature before the scope is flagged as unrealistic. */
 export const MIN_HOURS_PER_CORE_FEATURE = 2.5;
 export const MAX_CORE_FEATURES = 8;

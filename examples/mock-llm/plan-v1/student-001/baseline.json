@@ -1,0 +1,46 @@
+{
+  "recommendations": [
+    {
+      "title": "E-commerce Microservices Platform",
+      "summary": "FIXTURE (hand-written mock of a generic answer): an online store split into user, product and order microservices.",
+      "why_recommended": "Microservices are widely used in industry and show you can build scalable backend systems.",
+      "supporting_job_ids": ["job-001", "job-002"],
+      "technologies": ["Node.js", "TypeScript", "PostgreSQL", "Redis", "Docker", "Kubernetes"],
+      "estimated_hours": 60,
+      "difficulty": "advanced",
+      "core_features": ["User service with authentication", "Product catalog service", "Order service", "API gateway", "Redis caching", "Kubernetes deployment"],
+      "stretch_features": ["Payment integration", "Recommendation engine"],
+      "milestones": ["Design the architecture", "Build each service", "Add caching", "Deploy to Kubernetes"],
+      "portfolio_deliverables": ["GitHub repository", "Architecture diagram"],
+      "tradeoffs": ["Complex to set up"]
+    },
+    {
+      "title": "Real-Time Chat Application",
+      "summary": "FIXTURE: a chat app with rooms and message history.",
+      "why_recommended": "Demonstrates real-time communication and database skills.",
+      "supporting_job_ids": ["job-001"],
+      "technologies": ["Node.js", "Socket.io", "PostgreSQL", "React"],
+      "estimated_hours": 30,
+      "difficulty": "intermediate",
+      "core_features": ["Chat rooms", "Message persistence", "User presence"],
+      "stretch_features": ["File sharing"],
+      "milestones": ["Backend setup", "WebSocket server", "Frontend", "Deploy"],
+      "portfolio_deliverables": ["Live demo", "GitHub repository"],
+      "tradeoffs": ["Frontend work may take time away from backend skills"]
+    },
+    {
+      "title": "URL Shortener with Redis Caching and CI/CD",
+      "summary": "FIXTURE: a URL shortening service with caching, Docker and a CI pipeline.",
+      "why_recommended": "Covers Redis, Docker and CI/CD from the job descriptions.",
+      "supporting_job_ids": ["job-002"],
+      "technologies": ["TypeScript", "Express", "PostgreSQL", "Redis", "Docker", "GitHub Actions"],
+      "estimated_hours": 20,
+      "difficulty": "beginner",
+      "core_features": ["Shorten and redirect endpoints", "Redis cache for hot links", "Dockerfile", "CI pipeline with tests"],
+      "stretch_features": ["Click analytics"],
+      "milestones": ["API", "Caching", "Docker and CI", "Documentation"],
+      "portfolio_deliverables": ["GitHub repository with passing CI", "README"],
+      "tradeoffs": ["Common portfolio project"]
+    }
+  ]
+}

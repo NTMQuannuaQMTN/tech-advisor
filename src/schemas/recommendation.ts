@@ -127,9 +127,42 @@ export const ProfileAnalysisLlmSchema = z
 export type ProfileAnalysisLlm = z.infer<typeof ProfileAnalysisLlmSchema>;
 
 // Stage D (+ proposed criterion scores for Stage E)
-export const MilestoneSchema = z
+
+/** Schema-v1 milestone (historical reports only). Its hours were never split into core/stretch. */
+export const LegacyMilestoneSchema = z
   .object({ title: z.string(), description: z.string(), estimated_hours: z.number() })
   .strict();
+
+/** Kinds of work a core milestone covers. Setup, testing, documentation and demo belong in the core estimate. */
+export const WORK_TYPES = ["setup", "implementation", "testing", "documentation", "demo"] as const;
+export type WorkType = (typeof WORK_TYPES)[number];
+
+/** Plan-v1 core milestone. Milestones are core work only; stretch work never appears here. */
+export const CoreMilestoneSchema = z
+  .object({
+    id: z.string().describe('Milestone id: "M1", "M2", ...'),
+    title: z.string(),
+    description: z.string(),
+    estimated_hours: z
+      .number()
+      .describe("Core hours for this milestone. Includes the first task if it belongs to this milestone."),
+    work_types: z.array(z.enum(WORK_TYPES)).min(1),
+  })
+  .strict();
+export type CoreMilestone = z.infer<typeof CoreMilestoneSchema>;
+
+/** The first concrete action. Its hours are part of its milestone's hours, never added on top. */
+export const FirstTaskSchema = z
+  .object({
+    title: z.string().describe("One specific action the student can start immediately, with a concrete output."),
+    milestone_id: z.string().describe("Id of the core milestone this task belongs to."),
+    estimated_hours: z.number().describe("Positive and at most 2 hours; counted inside the linked milestone."),
+    done_when: z.string().describe("Observable completion condition (a file, passing test, command output...)."),
+    prerequisites: z.array(z.string()).describe("Things needed before starting; empty if none."),
+  })
+  .strict();
+export type FirstTask = z.infer<typeof FirstTaskSchema>;
+
 export const DeliverableSchema = z
   .object({
     deliverable: z.string(),
@@ -147,11 +180,21 @@ export const LlmCandidateSchema = z
     supporting_job_ids: z.array(z.string()).min(1),
     matched_interests: z.array(z.string()),
     technologies: z.array(z.string()).min(1),
-    estimated_hours: z.number(),
     difficulty: SkillLevelSchema,
-    core_features: z.array(z.string()).min(1),
-    stretch_features: z.array(z.string()),
-    milestones: z.array(MilestoneSchema).min(1),
+    // Declared order matters for generation: milestones and the first task come before the core
+    // total, so the total is written after the parts it must equal.
+    core_features: z.array(z.string()).min(1).describe("Features included in the core project."),
+    scope_boundaries: z.array(z.string()).describe("What the core deliberately does NOT include."),
+    milestones: z.array(CoreMilestoneSchema).min(1),
+    first_task: FirstTaskSchema.nullable(),
+    estimated_hours: z
+      .number()
+      .describe("Core hours only: the sum of the core milestone hours above. Excludes stretch work and buffer."),
+    stretch_features: z.array(z.string()).describe("Optional additions beyond the core; not needed to finish it."),
+    stretch_estimated_hours: z
+      .number()
+      .nullable()
+      .describe("Estimate for all stretch features combined, or null. Never part of core hours."),
     portfolio_deliverables: z.array(DeliverableSchema),
     tradeoffs: z.array(z.string()),
     overlap_with_existing_project: z
@@ -247,7 +290,8 @@ export const ScoreAdjustmentSchema = z
   .strict();
 export type ScoreAdjustment = z.infer<typeof ScoreAdjustmentSchema>;
 
-export const RecommendationSchema = z
+/** Schema-v1 recommendation (historical reports). */
+export const RecommendationV1Schema = z
   .object({
     rank: z.number().int().min(1),
     candidate_id: z.string(),
@@ -262,7 +306,7 @@ export const RecommendationSchema = z
     difficulty: SkillLevelSchema,
     core_features: z.array(z.string()).min(1),
     stretch_features: z.array(z.string()),
-    milestones: z.array(MilestoneSchema).min(1),
+    milestones: z.array(LegacyMilestoneSchema).min(1),
     portfolio_deliverables: z.array(DeliverableSchema).min(1),
     tradeoffs: z.array(z.string()),
     proposed_scores: ScoresSchema,
@@ -273,6 +317,38 @@ export const RecommendationSchema = z
     feasibility_warnings: z.array(z.string()),
   })
   .strict();
+export type RecommendationV1 = z.infer<typeof RecommendationV1Schema>;
+
+/**
+ * Time plan computed by code (never by the model) from the profile's availability and the
+ * core milestone hours. See docs/planning-contract.md.
+ */
+export const PlanSummarySchema = z
+  .object({
+    available_hours: z.number().positive(),
+    target_fraction: z.number().positive().max(1),
+    target_core_hours: z.number().positive(),
+    core_hours: z.number().positive(),
+    buffer_hours: z.number().min(0),
+    buffer_percent: z.number().int().min(0).max(100),
+    within_target: z.boolean(),
+    model_estimated_core_hours: z.number(),
+    stretch_estimated_hours: z.number().positive().nullable(),
+  })
+  .strict();
+export type PlanSummary = z.infer<typeof PlanSummarySchema>;
+
+/**
+ * Schema-v2 recommendation (plan-v1 contract):
+ * - estimated_hours = plan.core_hours = sum of core milestone hours (first task included, stretch excluded)
+ * - milestones are core-only; first_task belongs to one of them
+ */
+export const RecommendationSchema = RecommendationV1Schema.extend({
+  milestones: z.array(CoreMilestoneSchema).min(1),
+  scope_boundaries: z.array(z.string()).min(1),
+  first_task: FirstTaskSchema,
+  plan: PlanSummarySchema,
+}).strict();
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 
 export const RejectedCandidateSchema = z
@@ -282,7 +358,8 @@ export type RejectedCandidate = z.infer<typeof RejectedCandidateSchema>;
 
 export const RunModeSchema = z.enum(["live", "mock"]);
 
-export const StructuredReportSchema = z
+/** Schema-v1 structured report (before ready-to-start plans). Kept so historical reports stay readable. */
+export const StructuredReportV1Schema = z
   .object({
     schema_version: z.literal("1"),
     generator: z.literal("structured"),
@@ -305,13 +382,30 @@ export const StructuredReportSchema = z
     job_analysis: z.array(RequirementReportSchema),
     capabilities: z.array(CapabilityReportSchema),
     gaps: z.array(GapReportSchema),
-    recommendations: z.array(RecommendationSchema).max(3),
+    recommendations: z.array(RecommendationV1Schema).max(3),
     rejected_candidates: z.array(RejectedCandidateSchema),
     warnings: z.array(z.string()),
     limitations: z.array(z.string()),
   })
   .strict();
+export type StructuredReportV1 = z.infer<typeof StructuredReportV1Schema>;
+
+/** Schema-v2 structured report: every recommendation carries a ready-to-start plan. */
+export const StructuredReportSchema = StructuredReportV1Schema.extend({
+  schema_version: z.literal("2"),
+  planning_policy: z
+    .object({ contract_version: z.string(), target_fraction: z.number().positive().max(1) })
+    .strict(),
+  recommendations: z.array(RecommendationSchema).max(3),
+}).strict();
 export type StructuredReport = z.infer<typeof StructuredReportSchema>;
+
+/** Any readable structured report, dispatched on schema_version. */
+export const AnyStructuredReportSchema = z.discriminatedUnion("schema_version", [
+  StructuredReportV1Schema,
+  StructuredReportSchema,
+]);
+export type AnyStructuredReport = z.infer<typeof AnyStructuredReportSchema>;
 
 export const BaselineReportSchema = z
   .object({

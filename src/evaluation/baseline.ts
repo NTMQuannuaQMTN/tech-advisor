@@ -4,6 +4,8 @@ import { BaselineLlmSchema, type BaselineReport } from "../schemas/recommendatio
 import { UNTRUSTED_DATA_RULES, untrustedBlock, type LlmSession } from "../services/llm.ts";
 
 export const BASELINE_STAGE = "baseline";
+/** Recorded in run metadata. The baseline prompt itself is unchanged by the planning contract. */
+export const BASELINE_PROMPT_VERSION = "baseline-v1";
 
 /**
  * The generic prompt the structured pipeline is compared against. Deliberately simple:

@@ -1,0 +1,204 @@
+{
+  "label": "MANUALLY AUTHORED planning example (fixture). Not model output. Demonstrates the plan-v1 contract and its rendering; it is not evidence that a model will produce plans like this.",
+  "profile": "examples/profiles/career-005-self-taught.json",
+  "profile_overrides": {},
+  "jobs": "examples/jobs/junior-software-engineer.json",
+  "gaps": [
+    {
+      "id": "gap-1",
+      "capability": "Python with automated tests and Git",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-1"
+      ],
+      "relevant_job_ids": [
+        "jr-401"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "jr-401",
+          "excerpt": "Use Git, code review and automated tests"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "jr-401 asks for Git and automated tests; Python and Git are self-rated beginner."
+    },
+    {
+      "id": "gap-2",
+      "capability": "Processing spreadsheet/CSV data",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "high",
+      "requirement_ids": [
+        "req-2"
+      ],
+      "relevant_job_ids": [
+        "jr-402"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "jr-402",
+          "excerpt": "data processing from spreadsheets or CSV files"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "jr-402 lists spreadsheet/CSV processing as useful."
+    },
+    {
+      "id": "gap-3",
+      "capability": "Basic SQL for reporting",
+      "classification": "not_evidenced",
+      "confidence": "medium",
+      "priority": "medium",
+      "requirement_ids": [
+        "req-3"
+      ],
+      "relevant_job_ids": [
+        "jr-401",
+        "jr-402"
+      ],
+      "job_evidence": [
+        {
+          "job_id": "jr-401",
+          "excerpt": "Basic SQL for reporting queries"
+        },
+        {
+          "job_id": "jr-402",
+          "excerpt": "work with relational databases"
+        }
+      ],
+      "existing_profile_evidence": [],
+      "why_it_matters": "Both postings mention SQL or relational databases."
+    }
+  ],
+  "candidate": {
+    "id": "cand-1",
+    "title": "Shipment CSV Cleaner and Reporting CLI",
+    "summary": "A Python command-line tool that validates and cleans shipment CSV exports, loads them into SQLite and prints three standard reports.",
+    "why_recommended": "Turns your logistics background and advanced Excel use (self-reported) into a tested Python tool, covering the scripting, testing, CSV and SQL work jr-401 and jr-402 describe. Small on purpose for a first project; the large buffer is for learning time.",
+    "targeted_gap_ids": [
+      "gap-1",
+      "gap-2",
+      "gap-3"
+    ],
+    "supporting_job_ids": [
+      "jr-401",
+      "jr-402"
+    ],
+    "matched_interests": [
+      "Automation",
+      "Logistics and supply chain"
+    ],
+    "technologies": [
+      "Python",
+      "pytest",
+      "SQLite",
+      "Git"
+    ],
+    "estimated_hours": 36,
+    "difficulty": "beginner",
+    "core_features": [
+      "CSV reader that reports malformed rows",
+      "Cleaning rules for dates, weights and carrier names with tests",
+      "Load cleaned rows into SQLite",
+      "Three report queries printed as tables"
+    ],
+    "scope_boundaries": [
+      "Command-line tool only; no web interface",
+      "Local SQLite only; no cloud database"
+    ],
+    "stretch_features": [
+      "Small web API that serves the reports",
+      "Fetch shipment status from a public mock API"
+    ],
+    "stretch_estimated_hours": 14,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Setup and CSV reading",
+        "description": "Git repository, virtual environment, sample CSV and a reader with tests for malformed rows.",
+        "estimated_hours": 8,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Validation and cleaning rules",
+        "description": "Rules for dates, weights and carrier names with pytest cases.",
+        "estimated_hours": 10,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "SQLite load and reports",
+        "description": "Load cleaned rows into SQLite and write three report queries with tests.",
+        "estimated_hours": 10,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M4",
+        "title": "README and demo",
+        "description": "Usage examples, a sample run in the README and a short screen recording.",
+        "estimated_hours": 8,
+        "work_types": [
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Create a Git repository with a sample shipments.csv and a Python script that prints the number of rows",
+      "milestone_id": "M1",
+      "estimated_hours": 1,
+      "done_when": "`python count_rows.py shipments.csv` prints the row count and the first commit is pushed to GitHub",
+      "prerequisites": [
+        "Python 3.11",
+        "A free GitHub account"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Tested CLI",
+        "how_to_verify": "`pytest` passes and `python -m shipclean report shipments.csv` prints three tables."
+      },
+      {
+        "deliverable": "README with a sample run",
+        "how_to_verify": "README shows the command, its output and how to run the tests."
+      }
+    ],
+    "tradeoffs": [
+      "A CLI is less visible than a web app, but much more finishable for a first project"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 4,
+      "personalization": 5,
+      "feasibility": 5,
+      "technical_depth": 3,
+      "actionability": 5
+    },
+    "score_rationale": "Personal and very feasible; moderate depth by design."
+  },
+  "expect": {
+    "accepted": true,
+    "within_target": true,
+    "available_hours": 72,
+    "core_hours": 36,
+    "buffer_hours": 36
+  }
+}
