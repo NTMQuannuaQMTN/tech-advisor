@@ -38,10 +38,21 @@ describe("web server", () => {
   it("serves the page and config", async () => {
     const page = await fetch(`${base}/`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("Project Strategist");
+    expect(await page.text()).toContain("Tech Advisor");
     const config = await (await fetch(`${base}/api/config`)).json();
     expect(config).toMatchObject({ provider: "soclaas", default_model: "qwen3.8:27b" });
     expect(JSON.stringify(config)).not.toContain("clsk_test");
+  });
+
+  it("serves the original console and self-hosted browser PDF assets without exposing arbitrary files", async () => {
+    expect(await (await fetch(`${base}/console`)).text()).toContain("Project Strategist Test Console");
+    for (const file of ["/app.js", "/intake.mjs", "/vendor/pdf.mjs", "/vendor/pdf.worker.mjs"]) {
+      const response = await fetch(`${base}${file}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("text/javascript");
+    }
+    expect((await fetch(`${base}/.env`)).status).toBe(404);
+    expect((await fetch(`${base}/vendor/package.json`)).status).toBe(404);
   });
 
   it("lists chat models with provider-reported pricing", async () => {

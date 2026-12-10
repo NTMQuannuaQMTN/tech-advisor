@@ -5,6 +5,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { createSession, describeUsage, errorMessage, executeBaseline, executeRecommend, type RunResult } from "../runner.ts";
 import { JobsFileSchema } from "../schemas/job.ts";
@@ -124,6 +126,15 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
   const mockDir = options.mockDir ?? path.join(examplesDir, "mock-llm", "plan-v1", "student-001");
   const fetchImpl = options.fetchImpl ?? fetch;
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const consoleHtml = readFileSync(new URL("./console.html", import.meta.url), "utf8");
+  const pdfRoot = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+  const assets: Record<string, { file: URL | string; type: string }> = {
+    "/app.css": { file: new URL("./app.css", import.meta.url), type: "text/css" },
+    "/app.js": { file: new URL("./app.js", import.meta.url), type: "text/javascript" },
+    "/intake.mjs": { file: new URL("./intake.mjs", import.meta.url), type: "text/javascript" },
+    "/vendor/pdf.mjs": { file: path.join(pdfRoot, "build/pdf.mjs"), type: "text/javascript" },
+    "/vendor/pdf.worker.mjs": { file: path.join(pdfRoot, "build/pdf.worker.mjs"), type: "text/javascript" },
+  };
 
   let modelCache: { at: number; models: ModelInfo[]; warning: string | null } | null = null;
   let current: { kind: string; startedAt: number; log: string[] } | null = null;
@@ -246,15 +257,21 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
       }
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
 
-      if (req.method === "GET" && url.pathname === "/") {
+      const asset = assets[url.pathname];
+      if (req.method === "GET" && asset) {
+        res.writeHead(200, { "Content-Type": `${asset.type}; charset=utf-8`, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+        res.end(readFileSync(asset.file));
+        return;
+      }
+      if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/console")) {
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy":
-            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; object-src 'none'; frame-ancestors 'none'",
         });
-        res.end(html);
+        res.end(url.pathname === "/console" ? consoleHtml : html);
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/config") {
@@ -266,6 +283,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
           max_cost_usd: config.maxCostUsd,
           max_calls_per_run: config.maxCallsPerRun,
           mock_available: existsSync(mockDir),
+          live_available: config.provider === "soclaas" ? Boolean(env.SOCLAAS_API_KEY?.trim()) : Boolean(env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()),
         });
         return;
       }
@@ -318,7 +336,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
   return server;
 }
 
-const invokedDirectly = process.argv[1] !== undefined && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname;
+const invokedDirectly = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {
   if (!process.env.CPS_NO_DOTENV && existsSync(".env")) process.loadEnvFile(".env");
   const port = Number(process.env.WEB_PORT ?? 3000);

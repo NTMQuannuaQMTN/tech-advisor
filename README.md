@@ -1,6 +1,18 @@
 # AI Career-Focused Project Strategist: Recommendation Engine v0
 
-A **Phase 0 feasibility prototype**. It is not a product: there is no frontend, database, auth or payments.
+A **local prototype** with a résumé-to-project-plan UI and the existing structured recommendation pipeline. There is no database, authentication or payments; do not expose this local server publicly.
+
+## Résumé upload preview
+
+Run `npm install` and `npm run web`, then open `http://localhost:3000` (or set `WEB_PORT` to a free port). The existing developer console is at `/console`.
+
+- Read a text-based PDF (up to 10 pages), TXT or Markdown résumé locally in the browser (5 MB maximum). PDF.js and its worker are served locally; the new UI does not load scripts from a CDN.
+- Review suggested education, skill mentions and one existing project; choose a self-assessed skill level, target role, job description and time budget. Extraction uses a small English keyword/header heuristic; it is not an AI résumé assessment. Missing or incorrect fields can be edited. Scanned/password-protected PDFs require an unlocked text-based copy or pasted text. DOCX is not supported.
+- Generate with the existing configured provider only after consent. Only the reviewed profile and job description are sent; the raw résumé file and full extracted text are not sent or saved by intake. Pipeline reports and raw model outputs are saved under `outputs/web/`, so remove unnecessary personal information from the reviewed fields before generating.
+- Results show core scope, milestones, the first task, optional stretch work, time buffer, uncertainties, and Markdown/JSON downloads. Planning, evidence and duplicate rules are unchanged. A résumé with several projects must currently be reduced to one reviewed project in this UI.
+- “Explore a sample” replays the existing synthetic student fixture offline. It is explicitly labelled and never presented as analysis of an uploaded résumé. With no provider credentials, live generation stays disabled and the sample still works. The original console remains a developer tool.
+
+For a preview without loading credentials: `CPS_NO_DOTENV=1 WEB_PORT=4921 npm run web` (also clear inherited provider-key environment variables). No live Tech Advisor calls are needed to test the upload, review or sample-results UI.
 
 ## Purpose and hypothesis
 

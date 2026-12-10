@@ -12,13 +12,14 @@
     "baseline": "node src/cli.ts baseline",
     "evaluate": "node src/cli.ts evaluate",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json && mkdir -p dist/web && cp src/web/index.html dist/web/index.html",
+    "build": "tsc -p tsconfig.build.json && mkdir -p dist/web && cp src/web/*.html src/web/*.css src/web/*.js src/web/*.mjs dist/web/",
     "test": "vitest run",
     "test:integration": "RUN_LLM_INTEGRATION=1 vitest run tests/integration",
     "web": "node src/web/server.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
+    "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"
   },
   "devDependencies": {

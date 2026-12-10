@@ -1,0 +1,10 @@
+Synthetic Student - Test Resume
+Computer Science undergraduate
+Skills
+TypeScript, PostgreSQL, Node.js
+Projects
+Campus Events API
+Built a REST API with authentication and CRUD endpoints.
+Implemented JWT authentication and relational database models.
+Interests
+Backend systems
