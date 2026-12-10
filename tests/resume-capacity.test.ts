@@ -44,6 +44,16 @@ const f = (): IntakeFields => ({
 });
 
 describe("realistic résumé capacity", () => {
+  it('separates adjacent name-and-stack headings without blank lines and retains every contribution',()=>{
+    const text=['Projects',...Array.from({length:6},(_,i)=>[`Portfolio Project ${i+1} | SvelteKit, PostgreSQL`,`• Built feature ${i+1} with user-facing tests and documented behavior.`]).flat()].join('\n');
+    const projects=draftResume(text).projects;
+    expect(projects).toHaveLength(6);
+    for(let i=0;i<6;i++){
+      expect(projects[i]?.name).toBe(`Portfolio Project ${i+1}`);
+      expect(projects[i]?.description).toContain(`Built feature ${i+1}`);
+      expect(projects[i]?.technologies).toEqual(['SvelteKit','PostgreSQL']);
+    }
+  });
   it("preserves multiple projects above 1500 characters, custom skills and individual skill levels through schema and analysis input", () => {
     const input = f();
     const profile = ProfileSchema.parse(buildIntakeRequest(input).profile);

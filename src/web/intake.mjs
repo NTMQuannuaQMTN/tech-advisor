@@ -89,13 +89,14 @@ function parseProjects(lines) {
   const flush = () => {
     if (current.some((s) => s.trim())) {
       const first = current.find((s) => s.trim()) || "";
-      const name = first
+      const heading = first
         .replace(/^\s*(?:#{1,6}\s+|\d+[.)]\s+|project\s*:\s*)/i, "")
         .trim();
+      const [name, ...stack] = heading.split(/\s*[|｜]\s*/);
       out.push({
         name: name.length <= 120 ? name : "",
         description: current.join("\n").trim(),
-        technologies: [],
+        technologies: stack.join(', ').split(',').map(s=>s.trim()).filter(Boolean),
         evidence: [],
         repository_url: null,
       });
@@ -114,7 +115,7 @@ function parseProjects(lines) {
       !/^(built|implemented|developed|created|designed|led|used|deployed|tested|technologies|tech stack|stack|tools|languages|frameworks|role|link|github|demo|duration|team)\b/i.test(
         line,
       ) &&
-      (i === 0 || !lines[i - 1]?.trim()) &&
+      (i === 0 || !lines[i - 1]?.trim() || /\s[|｜]\s/.test(line)) &&
       /^(?:[-*•]|built\b|implemented\b|developed\b|created\b|designed\b)/i.test(
         next,
       );
