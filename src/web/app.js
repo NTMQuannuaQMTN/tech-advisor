@@ -1,3 +1,4 @@
+import { describeRunProgress } from '/progress.mjs';
 import {
   validateResumeFile,
   draftResume,
@@ -511,14 +512,7 @@ async function run(body, sample) {
   state.poll = setInterval(async () => {
     try {
       const s = await api("/api/status");
-      if ($("liveProgress"))
-        $("liveProgress").textContent = s.log.some((x) =>
-          x.includes("generate-candidates"),
-        )
-          ? "Preparing project scopes and checking the plans."
-          : s.log.some((x) => x.includes("analyze-profile"))
-            ? "Comparing your experience with the target role."
-            : "Reviewing the target job and your profile.";
+      if ($("liveProgress")) $("liveProgress").textContent = describeRunProgress(s.log, s.busy);
     } catch {
       /* Keep the original request in flight. */
     }

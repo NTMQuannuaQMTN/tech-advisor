@@ -338,6 +338,7 @@ export function createMockTransport(dir: string): LlmTransport {
  * ---------------------------------------------------------------------------------------- */
 
 export interface CallRecord {
+  duration_ms?: number;
   stage: string;
   note?: string;
   attempt: number;
@@ -407,10 +408,14 @@ function estimateInputTokens(chars: number): number {
   return Math.ceil(chars / 3);
 }
 
+export const SLOW_TRANSIENT_RETRY_CUTOFF_MS = 60_000;
+
 export interface SessionOptions {
   logger?: Logger;
   sleep?: (ms: number) => Promise<void>;
   retryBaseDelayMs?: number;
+  /** Monotonic clock; injectable to test slow failures without waiting. */
+  now?: () => number;
 }
 
 export class LlmSession {
@@ -421,6 +426,7 @@ export class LlmSession {
   private readonly log: Logger;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly retryBaseDelayMs: number;
+  private readonly now: () => number;
   private calls = 0;
   private inputTokens = 0;
   private outputTokens = 0;
@@ -434,6 +440,7 @@ export class LlmSession {
     this.log = options.logger ?? ((m) => process.stderr.write(`${m}\n`));
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 1000;
+    this.now = options.now ?? (() => performance.now());
   }
 
   /**
@@ -495,15 +502,19 @@ export class LlmSession {
     for (let retry = 0; ; retry++) {
       this.checkLimits(req.stage, inputChars);
       this.calls++;
+      const started = this.now();
+      this.log(`[llm] stage=${req.stage} attempt=${attempt} call=${this.calls} started`);
       try {
         const res = await this.transport(req, this.config);
-        this.recordSuccess(req.stage, attempt, res);
+        this.recordSuccess(req.stage, attempt, res, Math.max(0, this.now() - started));
         return res;
       } catch (err) {
         if (err instanceof LlmRequestError || err instanceof LlmLimitError) throw err;
+        const durationMs = Math.max(0, this.now() - started);
         const message = redact(err instanceof Error ? err.message : String(err));
         this.callRecords.push({
           stage: req.stage,
+          duration_ms: Math.round(durationMs),
           attempt,
           ok: false,
           error: message,
@@ -513,6 +524,14 @@ export class LlmSession {
           estimated_cost_usd: null,
         });
         const transient = isTransientError(err);
+        if (transient && durationMs >= SLOW_TRANSIENT_RETRY_CUTOFF_MS) {
+          this.log(`[llm] stage=${req.stage} automatic retries stopped after a ${Math.round(durationMs / 1000)}s failed request`);
+          throw new LlmRequestError(
+            `Stage "${req.stage}": provider request failed after ${Math.round(durationMs / 1000)}s. ` +
+            `Automatic retries stopped because the failed request took at least ${SLOW_TRANSIENT_RETRY_CUTOFF_MS / 1000}s. ` +
+            `No further provider call was started for this stage. ${message}`,
+          );
+        }
         if (transient && retry < this.config.maxRetries) {
           const delay = this.retryBaseDelayMs * 2 ** retry;
           this.log(`[llm] stage=${req.stage} transient error, retry ${retry + 1}/${this.config.maxRetries} in ${delay}ms`);
@@ -533,7 +552,7 @@ export class LlmSession {
     }
   }
 
-  private recordSuccess(stage: string, attempt: number, res: LlmRawResponse): void {
+  private recordSuccess(stage: string, attempt: number, res: LlmRawResponse, durationMs: number): void {
     this.modelSeen = res.model;
     let cost: number | null = null;
     if (res.usage) {
@@ -550,6 +569,7 @@ export class LlmSession {
     }
     this.callRecords.push({
       stage,
+      duration_ms: Math.round(durationMs),
       ...(res.note ? { note: res.note } : {}),
       attempt,
       ok: true,

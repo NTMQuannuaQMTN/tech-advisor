@@ -143,6 +143,27 @@ describe("LlmSession", () => {
     expect(delays).toEqual([100, 200]);
   });
 
+  it("does not repeat a provider failure after a multi-minute wait", async () => {
+    let now = 0, calls = 0, sleeps = 0;
+    const log: string[] = [];
+    const transport: LlmTransport = async () => { calls++; now += 300_000; throw new TransientLlmError('SoCLaaS HTTP 502: provider request failed'); };
+    const s = new LlmSession(config({maxRetries:2,maxCallsPerRun:6,maxCostUsd:0.5,pricing:{inputPerMTok:0.4,outputPerMTok:2}}),transport,{logger:line=>log.push(line),now:()=>now,sleep:async()=>{sleeps++;}});
+    await expect(s.generate('generate-candidates',Schema,'s','u')).rejects.toThrow(/Automatic retries stopped/);
+    expect(calls).toBe(1); expect(sleeps).toBe(0);
+    expect(s.callRecords[0]).toMatchObject({ok:false,duration_ms:300_000});
+    expect(s.config.maxCostUsd).toBe(0.5); expect(s.config.maxCallsPerRun).toBe(6);
+    expect(log.some(line=>line.includes('generate-candidates')&&line.includes('started'))).toBe(true);
+  });
+
+  it("allows slow successful responses and retains quick transient retries", async () => {
+    let now=0,calls=0;
+    const transport:LlmTransport=async()=>{calls++;if(calls===1){now+=300_000;return ok('{"answer":1}');}if(calls===2){now+=1000;throw new TransientLlmError('503');}return ok('{"answer":2}');};
+    const s=new LlmSession(config({maxRetries:2}),transport,{...quiet,now:()=>now});
+    await expect(s.generate('analyze-profile',Schema,'s','u')).resolves.toEqual({answer:1});
+    await expect(s.generate('generate-candidates',Schema,'s','u')).resolves.toEqual({answer:2});
+    expect(calls).toBe(3);expect(s.callRecords[0]?.duration_ms).toBe(300_000);
+  });
+
   it("gives up after the retry limit", async () => {
     const t = scripted([new TransientLlmError("overloaded")]);
     const s = new LlmSession(config({ maxRetries: 2 }), t, quiet);

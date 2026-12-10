@@ -276,6 +276,10 @@ ranking. It does return the same display fields via structured output so both sy
 in the blind packet. That likely makes the baseline slightly *stronger* than a free-text chat answer, so the
 comparison is conservative.
 
+## Slow provider failures
+
+A transient provider error after a request has already taken at least 60 seconds ends that stage without an automatic retry. Quick transient failures keep the existing bounded retry policy. This prevents repeated multi-minute gateway failures; it is not a total-run deadline. The UI shows stage starts, retries and provider failures. Call records include request duration. Model settings, financial ceilings and planning rules are unchanged.
+
 ## Cost controls
 
 - 3 calls per structured run, 1 per baseline run, and 1 per optional judge. No recursion and no multi-round generation.

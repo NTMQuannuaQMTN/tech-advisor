@@ -134,6 +134,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
   const assets: Record<string, { file: URL | string; type: string }> = {
     "/app.css": { file: new URL("./app.css", import.meta.url), type: "text/css" },
     "/app.js": { file: new URL("./app.js", import.meta.url), type: "text/javascript" },
+    "/progress.mjs": { file: new URL("./progress.mjs", import.meta.url), type: "text/javascript" },
     "/intake.mjs": { file: new URL("./intake.mjs", import.meta.url), type: "text/javascript" },
     "/shared/input-limits.mjs": { file: new URL("../shared/input-limits.mjs", import.meta.url), type: "text/javascript" },
     "/vendor/pdf.mjs": { file: path.join(pdfRoot, "build/pdf.mjs"), type: "text/javascript" },
