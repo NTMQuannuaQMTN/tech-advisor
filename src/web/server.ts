@@ -26,6 +26,8 @@ export interface ModelInfo {
 }
 
 export interface WebServerOptions {
+  /** Force saved-fixture replay for every request. No provider network calls. Local QA only. */
+  offlineOnly?: boolean;
   env?: Record<string, string | undefined>;
   outputRoot?: string;
   examplesDir?: string;
@@ -121,6 +123,7 @@ function listJsonFiles(dir: string): { file: string; content: unknown }[] {
 
 export function createWebServer(options: WebServerOptions = {}): http.Server {
   const env = options.env ?? process.env;
+  const offlineOnly = options.offlineOnly ?? env.WEB_OFFLINE_ONLY === "1";
   const outputRoot = options.outputRoot ?? "outputs/web";
   const examplesDir = options.examplesDir ?? "examples";
   const mockDir = options.mockDir ?? path.join(examplesDir, "mock-llm", "plan-v1", "student-001");
@@ -132,6 +135,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
     "/app.css": { file: new URL("./app.css", import.meta.url), type: "text/css" },
     "/app.js": { file: new URL("./app.js", import.meta.url), type: "text/javascript" },
     "/intake.mjs": { file: new URL("./intake.mjs", import.meta.url), type: "text/javascript" },
+    "/shared/input-limits.mjs": { file: new URL("../shared/input-limits.mjs", import.meta.url), type: "text/javascript" },
     "/vendor/pdf.mjs": { file: path.join(pdfRoot, "build/pdf.mjs"), type: "text/javascript" },
     "/vendor/pdf.worker.mjs": { file: path.join(pdfRoot, "build/pdf.worker.mjs"), type: "text/javascript" },
   };
@@ -150,7 +154,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
       efforts: [...EFFORTS],
       description: "Configured model",
     };
-    if (config.provider !== "soclaas") return { models: [configured], warning: null };
+    if (offlineOnly || config.provider !== "soclaas") return { models: [configured], warning: null };
     if (modelCache && Date.now() - modelCache.at < MODEL_CACHE_MS) return modelCache;
     try {
       const base = (env.SOCLAAS_BASE_URL?.trim() || DEFAULT_SOCLAAS_BASE_URL).replace(/\/+$/, "");
@@ -181,7 +185,8 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
   async function handleRun(body: unknown, log: string[]): Promise<unknown> {
     const request = RunRequestSchema.safeParse(body);
     if (!request.success) throw new HttpError(400, "Invalid run request");
-    const { kind, model, effort, mock } = request.data;
+    const { kind, model, effort } = request.data;
+    const mock = offlineOnly || request.data.mock;
     const profile = parseWithSchema(ProfileSchema, request.data.profile, "profile");
     const jobs = parseWithSchema(JobsFileSchema, request.data.jobs, "jobs");
 
@@ -283,6 +288,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
           max_cost_usd: config.maxCostUsd,
           max_calls_per_run: config.maxCallsPerRun,
           mock_available: existsSync(mockDir),
+          offline_only: offlineOnly,
           live_available: config.provider === "soclaas" ? Boolean(env.SOCLAAS_API_KEY?.trim()) : Boolean(env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()),
         });
         return;

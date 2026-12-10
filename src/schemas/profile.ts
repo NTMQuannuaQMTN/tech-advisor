@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_TEXT_CHARS, projectTextSize } from "../shared/input-limits.mjs";
+export { MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_TEXT_CHARS } from "../shared/input-limits.mjs";
 
 /**
  * Developer profile input.
@@ -17,7 +19,7 @@ export const IdSchema = z
   .regex(/^[A-Za-z0-9_-]+$/, "ids may only contain letters, digits, '_' and '-'");
 
 const ShortText = z.string().trim().min(1).max(120);
-const LongText = z.string().trim().min(1).max(1500);
+const LongText = z.string().trim().min(1).max(MAX_PROJECT_DESCRIPTION_CHARS);
 
 export const SkillLevelSchema = z.enum(["beginner", "intermediate", "advanced"]);
 export type SkillLevel = z.infer<typeof SkillLevelSchema>;
@@ -65,6 +67,9 @@ export const ProfileSchema = z
   })
   .strict()
   .superRefine((profile, ctx) => {
+    if (projectTextSize(profile.existing_projects) > MAX_PROJECT_TEXT_CHARS) {
+      ctx.addIssue({ code: "custom", path: ["existing_projects"], message: `Combined project text must be at most ${MAX_PROJECT_TEXT_CHARS} characters; no content was truncated.` });
+    }
     const seen = new Set<string>();
     for (const role of profile.target_roles) {
       const key = role.toLowerCase();

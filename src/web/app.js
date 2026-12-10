@@ -2,6 +2,10 @@ import {
   validateResumeFile,
   draftResume,
   buildIntakeRequest,
+  MAX_PROJECTS,
+  MAX_SKILLS,
+  MAX_PROJECT_DESCRIPTION_CHARS,
+  projectTextSize,
 } from "/intake.mjs";
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -33,11 +37,9 @@ function error(id, msg) {
 }
 async function api(url, options) {
   const response = await fetch(url, options);
-  const body = await response
-    .json()
-    .catch(() => ({
-      error: "The server returned an unreadable response. Please try again.",
-    }));
+  const body = await response.json().catch(() => ({
+    error: "The server returned an unreadable response. Please try again.",
+  }));
   if (!response.ok)
     throw new Error(
       body.error || "The request could not be completed. Please try again.",
@@ -50,34 +52,151 @@ function markStale() {
       ? "The sample uses a fixed synthetic profile, independent of your edits."
       : "Your inputs changed. The displayed plan uses your earlier inputs; generate again to update it.";
 }
+
+let rowCounter = 0;
+const levels = (value) =>
+  ["", "beginner", "intermediate", "advanced"]
+    .map(
+      (v) =>
+        `<option value="${v}"${v === value ? " selected" : ""}>${v ? v[0].toUpperCase() + v.slice(1) : "Choose level"}</option>`,
+    )
+    .join("");
+function readSkills() {
+  return [...$("skillEntries").querySelectorAll(".skill-editor")].map(
+    (row) => ({
+      name: row.querySelector("[data-field=name]").value,
+      self_assessed_level: row.querySelector("[data-field=level]").value,
+    }),
+  );
+}
+function readProjects() {
+  return [...$("projectEntries").querySelectorAll(".project-editor")].map(
+    (row) => ({
+      name: row.querySelector("[data-field=name]").value,
+      description: row.querySelector("[data-field=description]").value,
+      technologies: row
+        .querySelector("[data-field=technologies]")
+        .value.split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      evidence: row
+        .querySelector("[data-field=evidence]")
+        .value.split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      repository_url: row.querySelector("[data-field=url]").value || null,
+    }),
+  );
+}
+function updateProjectCounts() {
+  for (const row of $("projectEntries").querySelectorAll(".project-editor"))
+    row.querySelector(".description-count").textContent =
+      row
+        .querySelector("[data-field=description]")
+        .value.length.toLocaleString() + " / 10,000 characters";
+  $("projectTotal").textContent =
+    readProjects().length +
+    " projects · " +
+    projectTextSize(readProjects()).toLocaleString() +
+    " / 40,000 characters combined";
+  syncButtons();
+}
+function addSkill(skill = { name: "", self_assessed_level: $("level").value }) {
+  if (readSkills().length >= MAX_SKILLS) {
+    error("formError", "Use at most 50 skills.");
+    return;
+  }
+  const n = ++rowCounter,
+    row = document.createElement("div");
+  row.className = "skill-editor";
+  row.innerHTML = `<div><label for="skill-name-${n}">Skill name</label><input id="skill-name-${n}" data-field="name" required maxlength="120" value="${esc(skill.name)}" placeholder="Any skill or capability"></div><div><label for="skill-level-${n}">Self-assessed level</label><select id="skill-level-${n}" data-field="level" required>${levels(skill.self_assessed_level || "")}</select></div><button type="button" class="remove-entry" aria-label="Remove skill">×</button>`;
+  row.querySelector("button").addEventListener("click", () => {
+    row.remove();
+    $("reviewed").checked = false;
+    markStale();
+    syncButtons();
+  });
+  $("skillEntries").append(row);
+  syncButtons();
+}
+function addProject(
+  project = {
+    name: "",
+    description: "",
+    technologies: [],
+    evidence: [],
+    repository_url: null,
+  },
+) {
+  if (readProjects().length >= MAX_PROJECTS) {
+    error("formError", "Use at most 20 projects.");
+    return;
+  }
+  const n = ++rowCounter,
+    row = document.createElement("fieldset");
+  row.className = "project-editor";
+  row.innerHTML = `<legend>Existing project</legend><button type="button" class="remove-entry" aria-label="Remove project">Remove project</button><label for="project-name-${n}">Project name</label><input id="project-name-${n}" data-field="name" maxlength="120" required value="${esc(project.name)}"><label for="project-description-${n}">Project description & your contribution</label><textarea id="project-description-${n}" data-field="description" rows="7" required>${esc(project.description)}</textarea><p class="help description-count"></p><details><summary>Technologies, supporting details & repository (optional)</summary><label for="project-tech-${n}">Project technologies (comma separated)</label><input id="project-tech-${n}" data-field="technologies" value="${esc((project.technologies || []).join(", "))}"><label for="project-evidence-${n}">Supporting details (one per line, up to 400 characters each)</label><textarea id="project-evidence-${n}" data-field="evidence" rows="3">${esc((project.evidence || []).join("\n"))}</textarea><p class="help">Describe concrete work you contributed. These remain self-reported, not independently verified.</p><label for="project-url-${n}">Repository URL</label><input id="project-url-${n}" data-field="url" type="url" value="${esc(project.repository_url || "")}"></details>`;
+  row.querySelector("button").addEventListener("click", () => {
+    row.remove();
+    $("reviewed").checked = false;
+    markStale();
+    updateProjectCounts();
+  });
+  row.addEventListener("input", updateProjectCounts);
+  $("projectEntries").append(row);
+  updateProjectCounts();
+}
+$("addSkill").addEventListener("click", () => {
+  addSkill();
+  $("reviewed").checked = false;
+  markStale();
+});
+$("addProject").addEventListener("click", () => {
+  addProject();
+  $("reviewed").checked = false;
+  markStale();
+});
+$("level").addEventListener("change", () => {
+  for (const select of $("skillEntries").querySelectorAll("select"))
+    select.value = $("level").value;
+});
 function clearDraft() {
   markStale();
   state.revision++;
   $("reviewed").checked = false;
-  for (const id of ["education", "skills", "projectName", "projectDescription"])
-    $(id).value = "";
+  $("education").value = "";
+  $("level").value = "";
+  $("skillEntries").replaceChildren();
+  $("projectEntries").replaceChildren();
   $("extractedText").textContent = "";
   $("extractedSection").hidden = true;
   error("fileError", "");
+  updateProjectCounts();
 }
 function applyText(text, name) {
   const draft = draftResume(text);
   $("education").value = draft.education;
-  $("skills").value = draft.skills.join(", ");
-  $("projectDescription").value = draft.projectDescription;
-  $("projectName").value = draft.projectName;
-  $("projectSection").open = !!draft.projectDescription;
+  for (const name of draft.skills) addSkill({ name, self_assessed_level: "" });
+  for (const project of draft.projects) addProject(project);
+  $("projectSection").open = true;
   $("extractedText").textContent = text;
   $("extractedSection").hidden = false;
   $("fileStatus").textContent = name + " · text ready to review";
   $("draftNote").textContent =
-    "We suggested " +
-    draft.skills.length +
-    " skill mentions. Review them, choose your level, and keep one project in the experience field. Suggestions are not verified.";
-  if (draft.projectDescription.length > 1500)
+    `Suggested ${draft.skills.length} skill mentions and ${draft.projects.length} projects. ${draft.warnings.join(" ")} Add missing capabilities freely; suggestions are not verified.`;
+  if (draft.skills.length > MAX_SKILLS || draft.projects.length > MAX_PROJECTS)
     error(
       "fileError",
-      "The project section is longer than 1,500 characters. Shorten it to one project in the review fields below.",
+      "More entries were detected than the form supports. Review the full extracted text and choose up to 50 skills and 20 projects.",
+    );
+  if (
+    draft.projects.some(
+      (p) => p.description.length > MAX_PROJECT_DESCRIPTION_CHARS,
+    )
+  )
+    error(
+      "fileError",
+      "An extracted project exceeds 10,000 characters. Review its boundaries or edit it before generating. The full text is preserved.",
     );
 }
 async function readFile(file) {
@@ -146,15 +265,19 @@ async function readFile(file) {
   }
 }
 function syncButtons() {
+  const locked = state.busy || state.reading;
+  $("advisorForm")
+    .querySelectorAll("input,textarea,select,button")
+    .forEach((el) => (el.disabled = locked));
   $("generate").disabled =
-    state.busy || state.reading || !state.config?.live_available;
+    locked || !(state.config?.live_available || state.config?.offline_only);
+  $("addSkill").disabled = locked || readSkills().length >= MAX_SKILLS;
+  $("addProject").disabled = locked || readProjects().length >= MAX_PROJECTS;
   document
     .querySelectorAll(".sample-trigger")
-    .forEach(
-      (b) => (b.disabled = state.busy || state.reading || !state.examples),
-    );
+    .forEach((b) => (b.disabled = locked || !state.examples));
   $("resumeFile").disabled = state.busy;
-  $("readText").disabled = state.busy || state.reading;
+  $("readText").disabled = locked;
 }
 $("resumeFile").addEventListener("change", (e) => {
   if (e.target.files[0]) void readFile(e.target.files[0]);
@@ -208,24 +331,33 @@ function explain(text) {
 }
 function renderResult(result, sample) {
   if (!result?.ok) throw new Error(result?.error || "No report was returned.");
+  const offline = !sample && result.mode === "mock";
   const r = result.report;
   state.report = r;
   state.markdown = result.markdown;
   state.sample = sample;
   let html =
     '<div class="report-top"><p class="eyebrow">' +
-    (sample ? "SAMPLE PLAN · SYNTHETIC PROFILE" : "YOUR NEXT CHAPTER") +
+    (sample
+      ? "SAMPLE PLAN · SYNTHETIC PROFILE"
+      : offline
+        ? "OFFLINE FLOW CHECK · SAVED FIXTURES"
+        : "YOUR NEXT CHAPTER") +
     "</p><h2>" +
     esc(
       sample
         ? "A little inspiration, made concrete."
-        : "Your next project starts here.",
+        : offline
+          ? "Your reviewed inputs reached the pipeline."
+          : "Your next project starts here.",
     ) +
     "</h2><p>" +
     esc(
       sample
         ? "This example uses a fixed synthetic student profile. It is not an analysis of your résumé."
-        : r.target_roles.join(" · "),
+        : offline
+          ? "This replays fixed model responses against the reviewed inputs. It tests the workflow and planning checks; it is not a new assessment of your résumé."
+          : r.target_roles.join(" · "),
     ) +
     '</p><div class="report-tags"><span>' +
     esc(r.time_budget.hours_per_week) +
@@ -333,7 +465,9 @@ function renderResult(result, sample) {
     '<div class="result-actions"><button type="button" id="downloadPlan" class="secondary">Download plan ↓</button><button type="button" id="downloadJson" class="secondary">Download JSON ↓</button></div><p class="help">' +
     (sample
       ? "Sample output · no AI calls"
-      : "AI-generated advice · review scope and estimates before committing") +
+      : offline
+        ? "Offline fixture replay · not a new résumé assessment"
+        : "AI-generated advice · review scope and estimates before committing") +
     "</p>";
   $("output").innerHTML = html;
   $("downloadPlan").addEventListener("click", () =>
@@ -398,9 +532,11 @@ async function run(body, sample) {
     renderResult(out.results.structured, sample);
     $("runStatus").textContent = sample
       ? "Sample ready. Upload your résumé to create your own plan."
-      : "Plan ready in " +
-        Math.round((Date.now() - start) / 1000) +
-        " seconds. Nothing is sent again unless you generate another plan.";
+      : state.config.offline_only
+        ? "Offline workflow check finished using saved fixtures. No new career advice was generated."
+        : "Plan ready in " +
+          Math.round((Date.now() - start) / 1000) +
+          " seconds. Nothing is sent again unless you generate another plan.";
   } catch (err) {
     error("formError", err.message);
     $("output").innerHTML =
@@ -420,17 +556,16 @@ $("advisorForm").addEventListener("submit", (e) => {
     for (const id of [
       "role",
       "education",
-      "skills",
       "level",
       "hours",
       "weeks",
-      "projectName",
-      "projectDescription",
       "interests",
       "constraints",
       "jobDescription",
     ])
       f[id] = $(id).value;
+    f.skillEntries = readSkills();
+    f.projects = readProjects();
     f.reviewed = $("reviewed").checked;
     void run(buildIntakeRequest(f), false);
   } catch (err) {
@@ -461,13 +596,20 @@ try {
     api("/api/config"),
     api("/api/examples"),
   ]);
-  $("availability").textContent = state.config.live_available
-    ? state.config.max_cost_usd != null
-      ? "Generation limit: US$" +
-        state.config.max_cost_usd +
-        " per run. AI processing can take a few minutes."
-      : "AI processing can take a few minutes. No per-run cost ceiling is configured."
-    : "Live generation is not configured in this preview. Explore a sample plan with no AI calls.";
+  if (state.config.offline_only) {
+    $("generate").textContent = "Test plan flow (offline)";
+    $("consentText").textContent =
+      "I have reviewed these fields and agree to process them locally using saved test fixtures. No AI service is contacted. This checks the workflow and does not generate new career advice.";
+  }
+  $("availability").textContent = state.config.offline_only
+    ? "Offline validation mode: saved model responses, no paid or external AI calls."
+    : state.config.live_available
+      ? state.config.max_cost_usd != null
+        ? "Generation limit: US$" +
+          state.config.max_cost_usd +
+          " per run. AI processing can take a few minutes."
+        : "AI processing can take a few minutes. No per-run cost ceiling is configured."
+      : "Live generation is not configured in this preview. Explore a sample plan with no AI calls.";
 } catch (err) {
   error("formError", "Could not load the advisor: " + err.message);
   $("availability").textContent = "The local server is unavailable.";

@@ -121,54 +121,38 @@
                 maxlength="120"
                 placeholder="e.g. Second-year Computer Science student"
               />
-              <label for="skills"
-                >Your skills
-                <span class="optional">(comma separated)</span></label
-              ><input
-                id="skills"
-                maxlength="3000"
-                placeholder="e.g. TypeScript, Python, PostgreSQL"
-              />
-              <label for="level"
-                >Your self-assessed level with these skills</label
-              ><select id="level" required>
-                <option value="">Choose your current level</option>
-                <option value="beginner">
-                  Beginner — learning the fundamentals
-                </option>
-                <option value="intermediate">
-                  Intermediate — comfortable building independently
-                </option>
-                <option value="advanced">
-                  Advanced — extensive practical experience
-                </option>
-              </select>
+              <h3 class="editor-title">Skills & capabilities</h3>
               <p class="help">
-                Résumé mentions are suggestions, not verified skills. Remove
-                anything that doesn’t reflect your experience.
+                Add any skill, tool or capability, including ones we did not
+                detect. Choose a level for each. These are your own assessments.
               </p>
-              <details id="projectSection">
+              <label for="level"
+                >Set a starting level for all skills (optional)</label
+              >
+              <select id="level">
+                <option value="">Choose a level</option>
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+              </select>
+              <div id="skillEntries" aria-label="Reviewed skills"></div>
+              <button type="button" id="addSkill" class="secondary">
+                + Add a skill
+              </button>
+              <details id="projectSection" open>
                 <summary>
-                  Existing project experience
-                  <span class="optional">(recommended)</span>
+                  Existing projects <span class="optional">(up to 20)</span>
                 </summary>
-                <label for="projectName">Project name</label
-                ><input
-                  id="projectName"
-                  maxlength="120"
-                  placeholder="e.g. Campus events API"
-                /><label for="projectDescription"
-                  >What did you build and contribute?</label
-                ><textarea
-                  id="projectDescription"
-                  rows="5"
-                  maxlength="1500"
-                  placeholder="Describe the scope and your own contribution. Keep this to one project."
-                ></textarea>
                 <p class="help">
-                  Review any extracted project text. Keep one project here so we
-                  don’t suggest the same work again.
+                  Keep each real project in its own entry. Descriptions can
+                  contain up to 10,000 characters each; combined project text is
+                  limited to 40,000. Nothing is silently shortened.
                 </p>
+                <div id="projectEntries" aria-label="Reviewed projects"></div>
+                <button type="button" id="addProject" class="secondary">
+                  + Add a project
+                </button>
+                <p id="projectTotal" class="help" role="status"></p>
               </details>
               <div class="field-row">
                 <div>
@@ -231,6 +215,7 @@
               </details>
               <label class="consent"
                 ><input id="reviewed" type="checkbox" required /><span
+                  id="consentText"
                   >I’ve reviewed these fields and agree to send this profile and
                   job description to the configured AI service. Reports are
                   saved on this local server. The original résumé file and full

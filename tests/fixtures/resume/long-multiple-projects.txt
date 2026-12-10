@@ -1,0 +1,72 @@
+Synthetic Student - long resume fixture
+Computer Science undergraduate
+Technical Skills
+Frameworks: SvelteKit, Bun, Drizzle
+Languages: TypeScript, Python
+Custom Capability
+Projects
+Project: Task Management API
+REST API with authentication and CRUD functionality. Implemented reliable
+endpoints with tests, validation and documented relational data models.
+Implemented reliable endpoints with tests, validation and documented relational
+data models. Implemented reliable endpoints with tests, validation and documented
+relational data models. Implemented reliable endpoints with tests, validation and
+documented relational data models. Implemented reliable endpoints with tests,
+validation and documented relational data models. Implemented reliable endpoints
+with tests, validation and documented relational data models. Implemented reliable
+endpoints with tests, validation and documented relational data models.
+Implemented reliable endpoints with tests, validation and documented relational
+data models. Implemented reliable endpoints with tests, validation and documented
+relational data models. Implemented reliable endpoints with tests, validation and
+documented relational data models. Implemented reliable endpoints with tests,
+validation and documented relational data models. Implemented reliable endpoints
+with tests, validation and documented relational data models. Implemented reliable
+endpoints with tests, validation and documented relational data models.
+Implemented reliable endpoints with tests, validation and documented relational
+data models. Implemented reliable endpoints with tests, validation and documented
+relational data models. Implemented reliable endpoints with tests, validation and
+documented relational data models. Implemented reliable endpoints with tests,
+validation and documented relational data models. Implemented reliable endpoints
+with tests, validation and documented relational data models. Implemented reliable
+endpoints with tests, validation and documented relational data models.
+Implemented reliable endpoints with tests, validation and documented relational
+data models. Implemented reliable endpoints with tests, validation and documented
+relational data models. Implemented reliable endpoints with tests, validation and
+documented relational data models. Implemented reliable endpoints with tests,
+validation and documented relational data models. Implemented reliable endpoints
+with tests, validation and documented relational data models. Implemented reliable
+endpoints with tests, validation and documented relational data models.
+END_OF_PROJECT_ALPHA
+
+Project: Math Tutor
+Built a local mathematics tutor with guided feedback, question review and testable
+lesson workflows. Built a local mathematics tutor with guided feedback, question
+review and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. Built a local mathematics
+tutor with guided feedback, question review and testable lesson workflows. Built a
+local mathematics tutor with guided feedback, question review and testable lesson
+workflows. Built a local mathematics tutor with guided feedback, question review
+and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. Built a local mathematics
+tutor with guided feedback, question review and testable lesson workflows. Built a
+local mathematics tutor with guided feedback, question review and testable lesson
+workflows. Built a local mathematics tutor with guided feedback, question review
+and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. Built a local mathematics
+tutor with guided feedback, question review and testable lesson workflows. Built a
+local mathematics tutor with guided feedback, question review and testable lesson
+workflows. Built a local mathematics tutor with guided feedback, question review
+and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. Built a local mathematics
+tutor with guided feedback, question review and testable lesson workflows. Built a
+local mathematics tutor with guided feedback, question review and testable lesson
+workflows. Built a local mathematics tutor with guided feedback, question review
+and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. Built a local mathematics
+tutor with guided feedback, question review and testable lesson workflows. Built a
+local mathematics tutor with guided feedback, question review and testable lesson
+workflows. Built a local mathematics tutor with guided feedback, question review
+and testable lesson workflows. Built a local mathematics tutor with guided
+feedback, question review and testable lesson workflows. END_OF_PROJECT_BETA
+Education
+Computer Science undergraduate

@@ -1,22 +1,40 @@
 export const MAX_RESUME_BYTES: number;
 export const MAX_RESUME_CHARS: number;
+export {
+  MAX_PROJECTS,
+  MAX_SKILLS,
+  MAX_PROJECT_DESCRIPTION_CHARS,
+  MAX_PROJECT_TEXT_CHARS,
+  projectTextSize,
+} from "../shared/input-limits.mjs";
+export interface ReviewedProject {
+  name: string;
+  description: string;
+  technologies?: string[];
+  evidence?: string[];
+  repository_url?: string | null;
+}
 export function validateResumeFile(file: { name: string; size: number }): void;
 export function draftResume(text: string): {
   skills: string[];
   education: string;
   projectName: string;
   projectDescription: string;
+  projects: ReviewedProject[];
+  warnings: string[];
 };
 export interface IntakeFields {
   reviewed: boolean;
   role: string;
   education: string;
-  skills: string;
-  level: string;
+  skills?: string;
+  level?: string;
+  skillEntries?: Array<{ name: string; self_assessed_level: string }>;
   hours: string | number;
   weeks: string | number;
-  projectName: string;
-  projectDescription: string;
+  projectName?: string;
+  projectDescription?: string;
+  projects?: ReviewedProject[];
   interests: string;
   constraints: string;
   jobDescription: string;
