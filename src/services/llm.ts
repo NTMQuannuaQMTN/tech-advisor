@@ -125,6 +125,34 @@ export interface LlmRawResponse {
   stopReason: string | null;
   usage: { inputTokens: number; outputTokens: number } | null;
   model: string;
+  /**
+   * Set by a transport when it has switched later requests of this session to another output mode because this
+   * response was degenerate (see `whitespaceRunaway`). The session may then make its next parse attempt.
+   */
+  switchedOutputMode?: boolean;
+}
+
+/**
+ * Minimum run of consecutive whitespace characters that marks a degenerate output. JSON-schema-constrained decoding
+ * allows unlimited whitespace between JSON tokens, and a model can get stuck emitting it until the output-token limit
+ * (observed: ~100,000 spaces/newlines after ~15,000 characters of valid JSON). Normal pretty-printed JSON indentation
+ * is far below this.
+ */
+export const WHITESPACE_RUNAWAY_CHARS = 2000;
+
+/** Length of the longest whitespace run in `text` if it is at least `WHITESPACE_RUNAWAY_CHARS`, otherwise 0. */
+export function whitespaceRunaway(text: string): number {
+  let longest = 0;
+  let run = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    // space, tab, newline, carriage return: the whitespace JSON allows between tokens
+    if (c === 32 || c === 9 || c === 10 || c === 13) {
+      run++;
+      if (run > longest) longest = run;
+    } else run = 0;
+  }
+  return longest >= WHITESPACE_RUNAWAY_CHARS ? longest : 0;
 }
 
 export type LlmTransport = (req: LlmRequest, config: LlmConfig) => Promise<LlmRawResponse>;
@@ -293,8 +321,9 @@ export function createSoclaasTransport(
 
   return async (req) => {
     if (mode === "schema") {
+      let res: LlmRawResponse;
       try {
-        return await send(req, "schema");
+        res = await send(req, "schema");
       } catch (err) {
         if (!(err instanceof StructuredOutputUnsupported) || setting === "schema") {
           if (err instanceof StructuredOutputUnsupported) {
@@ -306,6 +335,19 @@ export function createSoclaasTransport(
         const res = await send(req, "prompt");
         return { ...res, note: "SoCLaaS rejected server-side JSON-schema decoding; switched to schema-in-prompt mode (Zod still validates)." };
       }
+      // A schema-decoding whitespace loop is not a long answer: retrying in schema mode tends to repeat it.
+      const runaway = res.stopReason === "max_tokens" ? whitespaceRunaway(res.text) : 0;
+      if (runaway > 0 && setting === "auto") {
+        mode = "prompt";
+        return {
+          ...res,
+          switchedOutputMode: true,
+          note:
+            `SoCLaaS JSON-schema decoding emitted ${runaway} consecutive whitespace characters until the output-token limit; ` +
+            "later requests in this run use schema-in-prompt mode (Zod still validates).",
+        };
+      }
+      return res;
     }
     return send(req, "prompt");
   };
@@ -463,6 +505,20 @@ export class LlmSession {
         throw new LlmOutputError(`The model declined to complete stage "${stage}" (stop_reason=refusal).`);
       }
       if (raw.stopReason === "max_tokens") {
+        const runaway = whitespaceRunaway(raw.text);
+        if (runaway > 0) {
+          lastProblem =
+            `output reached LLM_MAX_OUTPUT_TOKENS=${this.config.maxOutputTokens} in a run of ${runaway} whitespace characters ` +
+            "(a structured-output decoding loop, not a long answer)";
+          if (raw.switchedOutputMode && attempt < this.config.maxParseAttempts) {
+            this.log(`[llm] stage=${stage} attempt=${attempt} degenerate output (${lastProblem}); next attempt uses the switched output mode`);
+            continue;
+          }
+          throw new LlmOutputError(
+            `Stage "${stage}": ${lastProblem}. Raising the output limit will not help. ` +
+              "For SoCLaaS, SOCLAAS_STRUCTURED_OUTPUT=prompt (or auto, which switches automatically) avoids server-side JSON-schema decoding.",
+          );
+        }
         throw new LlmOutputError(
           `Stage "${stage}" output was truncated at LLM_MAX_OUTPUT_TOKENS=${this.config.maxOutputTokens}. ` +
             "Increase the limit or reduce input size.",

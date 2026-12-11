@@ -97,6 +97,18 @@ for the rest of that run. Zod validation and bounded parse retries still apply, 
 `run-metadata.json`. Set `schema` to never fall back, or `prompt` to always use the prompt mode (for example, to keep
 both systems on the same mode).
 
+JSON-schema decoding can also get stuck emitting whitespace (spaces and newlines are valid between JSON tokens) until
+`LLM_MAX_OUTPUT_TOKENS`. On 2026-12-11 an `analyze-profile` call for a long resume produced about 15,000 characters of
+valid JSON, then about 100,000 whitespace characters, and was truncated at 32,000 tokens. A raised limit would only
+make that loop longer and more expensive. A response that hits the limit inside a run of at least 2,000 whitespace
+characters is therefore treated as degenerate:
+- With `auto`, the transport switches the rest of the run to the prompt mode, and the stage makes its next parse
+  attempt. That attempt is still subject to `LLM_MAX_CALLS_PER_RUN`, `LLM_MAX_PARSE_ATTEMPTS` and `LLM_MAX_COST_USD`.
+- With `schema`, or with no parse attempt left, the stage fails with an error that names the decoding loop instead of
+  suggesting a higher limit.
+
+The degenerate call is still paid for: it runs to the full output limit before the server returns it.
+
 **Observed on SoCLaaS (`qwen3.8:27b`, effort `medium`, 2026-11-15, synthetic `student-001`):** one structured
 run took ~5.5 min, 4.7K input + 19.5K output tokens, ~$0.05 at SoCLaaS-reported prices. One baseline run took
 ~1 min and ~$0.01. Most output tokens are the model's reasoning, so keep `LLM_MAX_OUTPUT_TOKENS` ≥ 32000 and

@@ -8,8 +8,10 @@ import {
   loadLlmConfig,
   redact,
   toProviderJsonSchema,
+  WHITESPACE_RUNAWAY_CHARS,
+  whitespaceRunaway,
 } from "../src/services/llm.ts";
-import { LlmRequestError, MissingCredentialsError } from "../src/utils/errors.ts";
+import { LlmLimitError, LlmOutputError, LlmRequestError, MissingCredentialsError } from "../src/utils/errors.ts";
 
 const Schema = z.object({ answer: z.number().int().min(1).max(5) }).strict();
 const env = { SOCLAAS_API_KEY: "clsk_test_SECRET", SOCLAAS_BASE_URL: "https://example.test/v1/" };
@@ -164,5 +166,133 @@ describe("createSoclaasTransport", () => {
     const js = toProviderJsonSchema(Schema);
     expect(js.$schema).toBeUndefined();
     expect(js.type).toBe("object");
+  });
+});
+
+describe("schema-decoding whitespace runaway", () => {
+  // Shape of the 2026-12-11 failure (synthetic content): valid JSON cut off mid-object, then ~100k spaces/newlines,
+  // finish_reason "length" at the 32,000-token limit.
+  const prefix = '{\n  "capabilities": [\n    { "name": "Example", "status": "claimed_only" }\n  ],\n  "gaps": [\n    {\n      "existing_profile_evidence":';
+  const runawayText = prefix + " ".repeat(87_339) + "\n".repeat(12_597);
+  const truncated = (content: string) => ({
+    model: "qwen3.8:27b",
+    choices: [{ message: { content, refusal: null }, finish_reason: "length" }],
+    usage: { prompt_tokens: 4653, completion_tokens: 32000 },
+  });
+
+  /** Fetch that loops on whitespace in schema mode and answers correctly in prompt mode. */
+  function loopingInSchemaMode(bodies: Record<string, unknown>[] = []): typeof fetch {
+    return (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return new Response(JSON.stringify(body.response_format ? truncated(runawayText) : completion('{"answer": 3}')));
+    }) as unknown as typeof fetch;
+  }
+
+  it("detects long whitespace runs and ignores normal pretty-printed JSON", () => {
+    expect(whitespaceRunaway(runawayText)).toBe(99_936);
+    expect(whitespaceRunaway(JSON.stringify({ a: [1, { b: "x y" }], c: "long   text" }, null, 2))).toBe(0);
+    expect(whitespaceRunaway(`{"a":${" ".repeat(WHITESPACE_RUNAWAY_CHARS - 1)}1}`)).toBe(0);
+    expect(whitespaceRunaway(`{"a":${" \n\t\r".repeat(WHITESPACE_RUNAWAY_CHARS / 4)}`)).toBe(WHITESPACE_RUNAWAY_CHARS);
+    // a long answer that is merely truncated is not a whitespace loop
+    expect(whitespaceRunaway('{"items": [' + '"word", '.repeat(20_000))).toBe(0);
+  });
+
+  it("auto: switches to schema-in-prompt mode after a whitespace loop and stays there", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const t = createSoclaasTransport(config(), env, loopingInSchemaMode(bodies));
+    const first = await t(req, config());
+    expect(first.stopReason).toBe("max_tokens");
+    expect(first.switchedOutputMode).toBe(true);
+    expect(first.note).toMatch(/99936 consecutive whitespace characters.*schema-in-prompt/);
+    const second = await t(req, config());
+    expect(second.switchedOutputMode).toBeUndefined();
+    expect(second.text).toBe('{"answer": 3}');
+    expect(bodies.map((b) => Boolean(b.response_format))).toEqual([true, false]);
+  });
+
+  it("auto: a truncated answer without a whitespace loop does not switch modes", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const f = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify(truncated('{"items": [' + '"word", '.repeat(20_000))));
+    }) as unknown as typeof fetch;
+    const t = createSoclaasTransport(config(), env, f);
+    const first = await t(req, config());
+    expect(first.switchedOutputMode).toBeUndefined();
+    await t(req, config());
+    expect(bodies.map((b) => Boolean(b.response_format))).toEqual([true, true]);
+  });
+
+  it("schema setting: never switches", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const t = createSoclaasTransport(config(), { ...env, SOCLAAS_STRUCTURED_OUTPUT: "schema" }, loopingInSchemaMode(bodies));
+    expect((await t(req, config())).switchedOutputMode).toBeUndefined();
+    await t(req, config());
+    expect(bodies.map((b) => Boolean(b.response_format))).toEqual([true, true]);
+  });
+
+  it("LlmSession (auto): recovers with one more parse attempt in prompt mode and records both calls", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const logs: string[] = [];
+    const s = new LlmSession(config(), createSoclaasTransport(config(), env, loopingInSchemaMode(bodies)), {
+      logger: (m) => logs.push(m),
+      sleep: async () => {},
+    });
+    await expect(s.generate("analyze-profile", Schema, "s", "u")).resolves.toEqual({ answer: 3 });
+    expect(bodies).toHaveLength(2);
+    expect(s.callRecords.map((c) => [c.attempt, c.stop_reason])).toEqual([[1, "max_tokens"], [2, "end_turn"]]);
+    expect(s.callRecords[0]!.note).toMatch(/whitespace/);
+    expect(s.rawOutputs.map((o) => o.attempt)).toEqual([1, 2]);
+    expect(s.usageSummary()).toMatchObject({ calls: 2, output_tokens: 32_050 });
+    expect(logs.join("\n")).toMatch(/degenerate output .*decoding loop/);
+  });
+
+  it("LlmSession (schema setting): fails after one call with an accurate error", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const s = new LlmSession(
+      config(),
+      createSoclaasTransport(config(), { ...env, SOCLAAS_STRUCTURED_OUTPUT: "schema" }, loopingInSchemaMode(bodies)),
+      { logger: () => {}, sleep: async () => {} },
+    );
+    const err = await s.generate("analyze-profile", Schema, "s", "u").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmOutputError);
+    expect((err as Error).message).toMatch(/99936 whitespace characters .*decoding loop.*will not help/);
+    expect((err as Error).message).not.toMatch(/Increase the limit/);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("LlmSession (auto): no extra call when no parse attempt is left", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const cfg = loadLlmConfig({ LLM_PROVIDER: "soclaas", LLM_MAX_PARSE_ATTEMPTS: "1" });
+    const s = new LlmSession(cfg, createSoclaasTransport(cfg, env, loopingInSchemaMode(bodies)), { logger: () => {}, sleep: async () => {} });
+    await expect(s.generate("analyze-profile", Schema, "s", "u")).rejects.toThrow(/decoding loop/);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("LlmSession (auto): the cost ceiling still applies to the recovery attempt", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    // first call: 4,653 in + 32,000 out at $0.3 / $2.0 per Mtok = ~$0.0654; a second worst-case call would exceed $0.10
+    const cfg = loadLlmConfig({
+      LLM_PROVIDER: "soclaas",
+      LLM_MAX_OUTPUT_TOKENS: "32000",
+      LLM_INPUT_PRICE_PER_MTOK: "0.3",
+      LLM_OUTPUT_PRICE_PER_MTOK: "2.0",
+      LLM_MAX_COST_USD: "0.10",
+    });
+    const s = new LlmSession(cfg, createSoclaasTransport(cfg, env, loopingInSchemaMode(bodies)), { logger: () => {}, sleep: async () => {} });
+    await expect(s.generate("analyze-profile", Schema, "s", "u")).rejects.toBeInstanceOf(LlmLimitError);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("LlmSession: an ordinary truncation keeps the original message and is not retried", async () => {
+    let calls = 0;
+    const f = (async () => {
+      calls++;
+      return new Response(JSON.stringify(truncated('{"items": [' + '"word", '.repeat(20_000))));
+    }) as unknown as typeof fetch;
+    const s = new LlmSession(config(), createSoclaasTransport(config(), env, f), { logger: () => {}, sleep: async () => {} });
+    await expect(s.generate("analyze-profile", Schema, "s", "u")).rejects.toThrow(/output was truncated at LLM_MAX_OUTPUT_TOKENS=\d+\. Increase the limit/);
+    expect(calls).toBe(1);
   });
 });
