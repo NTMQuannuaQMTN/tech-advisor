@@ -1,0 +1,101 @@
+{
+  "candidate": {
+    "id": "concept-6",
+    "title": "Postgres Job Queue with Retries",
+    "summary": "A simpler queue using a PostgreSQL table.",
+    "why_recommended": "Covers asynchronous processing.",
+    "targeted_gap_ids": [
+      "gap-5",
+      "gap-1"
+    ],
+    "supporting_job_ids": [
+      "job-001",
+      "job-002"
+    ],
+    "matched_interests": [
+      "Distributed systems"
+    ],
+    "technologies": [
+      "TypeScript",
+      "PostgreSQL"
+    ],
+    "estimated_hours": 20,
+    "difficulty": "intermediate",
+    "core_features": [
+      "Queue table",
+      "Retry handling",
+      "Worker process"
+    ],
+    "scope_boundaries": [
+      "No dead-letter handling"
+    ],
+    "stretch_features": [
+      "Dead-letter state"
+    ],
+    "stretch_estimated_hours": 4,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Queue",
+        "description": "Producer and consumer.",
+        "estimated_hours": 8,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Retries",
+        "description": "Retry logic and tests.",
+        "estimated_hours": 8,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "Docs",
+        "description": "README and demo.",
+        "estimated_hours": 4,
+        "work_types": [
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Create the queue table migration",
+      "milestone_id": "M1",
+      "estimated_hours": 1,
+      "done_when": "`npm run migrate` creates the queue table and its test passes",
+      "prerequisites": [
+        "Docker"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Repository with tests",
+        "how_to_verify": "`npm test` passes."
+      }
+    ],
+    "tradeoffs": [
+      "Overlaps heavily with cand-1"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 4,
+      "personalization": 3,
+      "feasibility": 4,
+      "technical_depth": 3,
+      "actionability": 3
+    },
+    "score_rationale": "FIXTURE NOTE: near-duplicate of cand-1."
+  }
+}

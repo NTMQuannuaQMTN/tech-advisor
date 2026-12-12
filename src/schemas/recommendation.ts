@@ -390,6 +390,22 @@ export const StructuredReportV1Schema = z
   .strict();
 export type StructuredReportV1 = z.infer<typeof StructuredReportV1Schema>;
 
+/**
+ * Present only on a report produced by planning ONE concept the user selected from a provisional shortlist.
+ * Such a report holds at most that one plan; it was not ranked against the other concepts, which were never planned.
+ */
+export const SelectionSchema = z
+  .object({
+    basis: z.literal("user_selected_concept"),
+    workflow_id: z.string(),
+    concept_id: z.string(),
+    concept_title: z.string(),
+    shortlist_concept_count: z.number().int().min(1),
+    shortlist_generated_at: z.string(),
+  })
+  .strict();
+export type Selection = z.infer<typeof SelectionSchema>;
+
 /** Schema-v2 structured report: every recommendation carries a ready-to-start plan. */
 export const StructuredReportSchema = StructuredReportV1Schema.extend({
   schema_version: z.literal("2"),
@@ -397,6 +413,7 @@ export const StructuredReportSchema = StructuredReportV1Schema.extend({
     .object({ contract_version: z.string(), target_fraction: z.number().positive().max(1) })
     .strict(),
   recommendations: z.array(RecommendationSchema).max(3),
+  selection: SelectionSchema.optional(),
 }).strict();
 export type StructuredReport = z.infer<typeof StructuredReportSchema>;
 

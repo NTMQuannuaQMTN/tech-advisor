@@ -1,0 +1,101 @@
+{
+  "candidate": {
+    "id": "concept-4",
+    "title": "Distributed Key-Value Store with Raft Consensus",
+    "summary": "A replicated key-value store using Raft leader election and log replication.",
+    "why_recommended": "Directly matches the interest in distributed systems.",
+    "targeted_gap_ids": [
+      "gap-5"
+    ],
+    "supporting_job_ids": [
+      "job-001"
+    ],
+    "matched_interests": [
+      "Distributed systems"
+    ],
+    "technologies": [
+      "Go",
+      "gRPC"
+    ],
+    "estimated_hours": 60,
+    "difficulty": "advanced",
+    "core_features": [
+      "Leader election",
+      "Log replication",
+      "Snapshotting",
+      "Partition tests"
+    ],
+    "scope_boundaries": [
+      "No dynamic membership"
+    ],
+    "stretch_features": [
+      "Dynamic membership changes"
+    ],
+    "stretch_estimated_hours": 15,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Leader election",
+        "description": "Election and heartbeats.",
+        "estimated_hours": 20,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Log replication",
+        "description": "Append entries and commit index.",
+        "estimated_hours": 25,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "Partition tests and write-up",
+        "description": "Partition tests and README.",
+        "estimated_hours": 15,
+        "work_types": [
+          "testing",
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Write the node state struct and a unit test for term comparison",
+      "milestone_id": "M1",
+      "estimated_hours": 1.5,
+      "done_when": "`go test ./raft` shows the term comparison test passing",
+      "prerequisites": [
+        "Go 1.22+"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Partition test results",
+        "how_to_verify": "Test log shows consistent reads under simulated partitions."
+      }
+    ],
+    "tradeoffs": [
+      "Very ambitious for the time budget"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 3,
+      "personalization": 4,
+      "feasibility": 1,
+      "technical_depth": 5,
+      "actionability": 3
+    },
+    "score_rationale": "FIXTURE NOTE: far beyond the 32-hour budget; must be rejected."
+  }
+}

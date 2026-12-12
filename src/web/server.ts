@@ -8,11 +8,23 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { createSession, describeUsage, errorMessage, executeBaseline, executeRecommend, type RunResult } from "../runner.ts";
+import {
+  createSession,
+  describeUsage,
+  errorMessage,
+  executeBaseline,
+  executeRecommend,
+  executeSelectedPlan,
+  executeShortlist,
+  inputHashes,
+  type RunResult,
+} from "../runner.ts";
 import { JobsFileSchema } from "../schemas/job.ts";
 import { ProfileSchema } from "../schemas/profile.ts";
 import { DEFAULT_SOCLAAS_BASE_URL, loadLlmConfig, redact, type LlmConfig } from "../services/llm.ts";
-import { AppError, InputError } from "../utils/errors.ts";
+import { SelectionError, selectableConcept } from "../services/shortlist.ts";
+import { WorkflowStore, type Workflow } from "../services/workflow.ts";
+import { AppError, InputError, LlmLimitError } from "../utils/errors.ts";
 import { parseWithSchema, prepareOutputDir } from "../utils/files.ts";
 
 export interface ModelInfo {
@@ -33,6 +45,10 @@ export interface WebServerOptions {
   examplesDir?: string;
   mockDir?: string;
   fetchImpl?: typeof fetch;
+  /** Shortlist workflow lifetime (default 2 hours). */
+  workflowTtlMs?: number;
+  /** Injectable clock for workflow expiry (tests). */
+  now?: () => number;
 }
 
 const MAX_BODY_BYTES = 2_000_000;
@@ -59,6 +75,30 @@ const RunRequestSchema = z
   })
   .strict();
 
+const ShortlistRequestSchema = z
+  .object({
+    profile: z.unknown(),
+    jobs: z.unknown(),
+    model: z.string().trim().min(1).max(100).optional(),
+    effort: z.enum([...EFFORTS, ""]).optional(),
+    mock: z.boolean().default(false),
+  })
+  .strict();
+
+/**
+ * A selection names a workflow and a concept. `profile` and `jobs` are the client's CURRENT inputs, used only to
+ * detect that they changed since the shortlist; the server never plans from them. No model, effort, mode, spend
+ * total, analysis or approval flag is accepted from the client.
+ */
+const SelectRequestSchema = z
+  .object({
+    workflow_id: z.string().min(1).max(100),
+    concept_id: z.string().min(1).max(100),
+    profile: z.unknown(),
+    jobs: z.unknown(),
+  })
+  .strict();
+
 const SoclaasModelsSchema = z.object({
   data: z.array(
     z.object({
@@ -80,9 +120,11 @@ const SoclaasModelsSchema = z.object({
 
 class HttpError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -136,11 +178,14 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
     "/app.js": { file: new URL("./app.js", import.meta.url), type: "text/javascript" },
     "/progress.mjs": { file: new URL("./progress.mjs", import.meta.url), type: "text/javascript" },
     "/intake.mjs": { file: new URL("./intake.mjs", import.meta.url), type: "text/javascript" },
+    "/report-view.mjs": { file: new URL("./report-view.mjs", import.meta.url), type: "text/javascript" },
+    "/shortlist-view.mjs": { file: new URL("./shortlist-view.mjs", import.meta.url), type: "text/javascript" },
     "/shared/input-limits.mjs": { file: new URL("../shared/input-limits.mjs", import.meta.url), type: "text/javascript" },
     "/vendor/pdf.mjs": { file: path.join(pdfRoot, "build/pdf.mjs"), type: "text/javascript" },
     "/vendor/pdf.worker.mjs": { file: path.join(pdfRoot, "build/pdf.worker.mjs"), type: "text/javascript" },
   };
 
+  const workflows = new WorkflowStore({ ttlMs: options.workflowTtlMs, now: options.now });
   let modelCache: { at: number; models: ModelInfo[]; warning: string | null } | null = null;
   let current: { kind: string; startedAt: number; log: string[] } | null = null;
   let lastLog: string[] = [];
@@ -183,14 +228,12 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
     }
   }
 
-  async function handleRun(body: unknown, log: string[]): Promise<unknown> {
-    const request = RunRequestSchema.safeParse(body);
-    if (!request.success) throw new HttpError(400, "Invalid run request");
-    const { kind, model, effort } = request.data;
-    const mock = offlineOnly || request.data.mock;
-    const profile = parseWithSchema(ProfileSchema, request.data.profile, "profile");
-    const jobs = parseWithSchema(JobsFileSchema, request.data.jobs, "jobs");
-
+  /** Model/effort/pricing overrides for a live run, validated against the provider's own model list. */
+  async function resolveOverrides(
+    mock: boolean,
+    model: string | undefined,
+    effort: (typeof EFFORTS)[number] | "" | undefined,
+  ): Promise<Partial<LlmConfig>> {
     const config = loadLlmConfig(env);
     const overrides: Partial<LlmConfig> = {};
     if (!mock) {
@@ -211,6 +254,17 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
         overrides.effort = null; // model has no matching reasoning-effort setting
       }
     }
+    return overrides;
+  }
+
+  async function handleRun(body: unknown, log: string[]): Promise<unknown> {
+    const request = RunRequestSchema.safeParse(body);
+    if (!request.success) throw new HttpError(400, "Invalid run request");
+    const { kind, model, effort } = request.data;
+    const mock = offlineOnly || request.data.mock;
+    const profile = parseWithSchema(ProfileSchema, request.data.profile, "profile");
+    const jobs = parseWithSchema(JobsFileSchema, request.data.jobs, "jobs");
+    const overrides = await resolveOverrides(mock, model, effort);
 
     const kinds = kind === "both" ? (["structured", "baseline"] as const) : ([kind] as const);
     const logger = (label: string) => (msg: string) => {
@@ -249,6 +303,147 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
       }
     });
     return { results, log };
+  }
+
+  const timeOf = () => new Date().toISOString().slice(11, 19);
+
+  async function handleShortlist(body: unknown, log: string[]): Promise<unknown> {
+    const request = ShortlistRequestSchema.safeParse(body);
+    if (!request.success) throw new HttpError(400, "Invalid shortlist request");
+    const mock = offlineOnly || request.data.mock;
+    const profile = parseWithSchema(ProfileSchema, request.data.profile, "profile");
+    const jobs = parseWithSchema(JobsFileSchema, request.data.jobs, "jobs");
+    const overrides = await resolveOverrides(mock, request.data.model, request.data.effort);
+    // One session for the whole workflow: its call/cost counters are the workflow's cumulative allowance.
+    const logSink = { lines: log, label: "shortlist" };
+    const bundle = createSession({
+      mockDir: mock ? mockDir : undefined,
+      overrides,
+      logger: (msg) => logSink.lines.push(`${timeOf()} [${logSink.label}] ${redact(msg, env)}`),
+      env,
+    });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const outDir = path.join(outputRoot, `${stamp}-${profile.id}-shortlist`);
+    prepareOutputDir(outDir, false);
+    if (current) current.kind = "shortlist";
+    logSink.lines.push(`${timeOf()} [shortlist] started (${bundle.mode}, ${bundle.session.config.provider}, ${bundle.session.config.model})`);
+    const meta = { command: "web:shortlist", profile_id: profile.id, input_files: { profile: "(web form)", jobs: "(web form)" } };
+    try {
+      const result = await executeShortlist(bundle, profile, jobs, outDir, meta, false);
+      const workflow = workflows.create({
+        inputSha256: inputHashes(profile, jobs),
+        bundle,
+        logSink,
+        outDir,
+        shortlist: result.shortlist,
+        context: result.context,
+      });
+      logSink.lines.push(`${timeOf()} [shortlist] done: ${describeUsage(result.usage, bundle.mode)}`);
+      return {
+        stage: "shortlist",
+        ok: true,
+        workflow: {
+          id: workflow.id,
+          expires_at: new Date(workflow.expiresAt).toISOString(),
+          mode: bundle.mode,
+          input_sha256: workflow.inputSha256,
+        },
+        shortlist: result.shortlist,
+        markdown: result.markdown,
+        usage: result.usage,
+        allowance: bundle.session.allowance(),
+        outDir,
+        log,
+      };
+    } catch (err) {
+      logSink.lines.push(`${timeOf()} [shortlist] failed: ${errorMessage(err)}`);
+      throw err;
+    }
+  }
+
+  function planResponse(workflow: Workflow, conceptId: string, cached: boolean, log: string[]) {
+    const stored = workflow.plans.get(conceptId)!;
+    const base = {
+      stage: "plan" as const,
+      workflow_id: workflow.id,
+      concept_id: conceptId,
+      cached,
+      usage: workflow.bundle.session.usageSummary(),
+      allowance: workflow.bundle.session.allowance(),
+      jobs: workflow.shortlist.jobs,
+      outDir: stored.outDir,
+      log,
+    };
+    const o = stored.outcome;
+    return o.ok
+      ? { ...base, ok: true, mode: workflow.bundle.mode, report: o.report, markdown: stored.markdown }
+      : { ...base, ok: false, outcome: o.outcome, title: o.title, reasons: o.reasons, warnings: o.warnings };
+  }
+
+  async function handleSelect(body: unknown, log: string[]): Promise<unknown> {
+    const request = SelectRequestSchema.safeParse(body);
+    if (!request.success) throw new HttpError(400, "Invalid selection request: a workflow id and a concept id are required.", "invalid_selection");
+    const found = workflows.lookup(request.data.workflow_id);
+    if (!found.ok) throw new HttpError(found.code === "workflow_not_found" ? 404 : found.code === "workflow_expired" ? 410 : 409, found.message, found.code);
+    const workflow = found.workflow;
+    // Inputs changed since the shortlist? Then the old analysis must not be mixed with new data.
+    const profile = parseWithSchema(ProfileSchema, request.data.profile, "profile");
+    const jobs = parseWithSchema(JobsFileSchema, request.data.jobs, "jobs");
+    const hashes = inputHashes(profile, jobs);
+    if (hashes.profile_sha256 !== workflow.inputSha256.profile_sha256 || hashes.jobs_sha256 !== workflow.inputSha256.jobs_sha256) {
+      throw new HttpError(409, "Your inputs changed after this shortlist was created. Create a new shortlist to plan with the new inputs.", "inputs_changed");
+    }
+    const conceptId = request.data.concept_id;
+    try {
+      selectableConcept(workflow.shortlist, conceptId);
+    } catch (err) {
+      if (err instanceof SelectionError) {
+        const known = workflow.shortlist.concepts.some((c) => c.concept_id === conceptId);
+        throw new HttpError(known ? 422 : 400, err.message, known ? "concept_not_selectable" : "unknown_concept");
+      }
+      throw err;
+    }
+    if (workflow.plans.has(conceptId)) return planResponse(workflow, conceptId, true, log);
+
+    if (current) current.kind = "plan";
+    workflow.logSink.lines = log;
+    workflow.logSink.label = "plan";
+    const safe = conceptId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40);
+    const outDir = path.join(workflow.outDir, `plan-${workflow.plans.size + 1}-${safe}`);
+    prepareOutputDir(outDir, false);
+    log.push(`${timeOf()} [plan] started for ${safe} (${workflow.bundle.mode}; workflow allowance: ${workflow.bundle.session.allowance().calls_used} of ${workflow.bundle.session.allowance().max_calls} calls used)`);
+    const meta = { command: "web:select", profile_id: workflow.context.profile.id, input_files: { profile: "(workflow snapshot)", jobs: "(workflow snapshot)" } };
+    try {
+      const result = await executeSelectedPlan(
+        workflow.bundle,
+        workflow.context,
+        { workflowId: workflow.id, shortlist: workflow.shortlist, conceptId },
+        outDir,
+        meta,
+        false,
+      );
+      workflow.plans.set(conceptId, { outcome: result.outcome, markdown: result.markdown, outDir });
+      log.push(`${timeOf()} [plan] done (${result.outcome.ok ? "plan passed the checks" : "plan did not pass the checks"}): ${describeUsage(result.usage, workflow.bundle.mode)}`);
+      return planResponse(workflow, conceptId, false, log);
+    } catch (err) {
+      log.push(`${timeOf()} [plan] failed: ${errorMessage(err)}`);
+      if (err instanceof LlmLimitError) throw new HttpError(422, redact(err.message, env), "limit_reached");
+      throw err;
+    }
+  }
+
+  /** Claims the single run slot synchronously (before any await), runs the handler, then frees the slot. */
+  async function exclusive(res: http.ServerResponse, req: http.IncomingMessage, kind: string, handler: (body: unknown, log: string[]) => Promise<unknown>) {
+    if (current) throw new HttpError(409, "A run is already in progress. Wait for it to finish.");
+    const log: string[] = [];
+    current = { kind, startedAt: Date.now(), log };
+    try {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, await handler(body, log));
+    } finally {
+      lastLog = log;
+      current = null;
+    }
   }
 
   const server = http.createServer(async (req, res) => {
@@ -312,6 +507,14 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
           : { busy: false, log: lastLog });
         return;
       }
+      if (req.method === "POST" && url.pathname === "/api/shortlist") {
+        await exclusive(res, req, "starting", handleShortlist);
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/api/select") {
+        await exclusive(res, req, "starting", handleSelect);
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/api/run") {
         if (current) throw new HttpError(409, "A run is already in progress. Wait for it to finish.");
         // Claim the run slot synchronously, before any await, so concurrent requests cannot both start.
@@ -329,7 +532,7 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
       throw new HttpError(404, "Not found");
     } catch (err) {
       if (err instanceof HttpError) {
-        sendJson(res, err.status, { error: err.message });
+        sendJson(res, err.status, err.code ? { error: err.message, code: err.code } : { error: err.message });
       } else if (err instanceof AppError) {
         sendJson(res, err instanceof InputError ? 400 : 500, { error: redact(err.message, env) });
       } else {

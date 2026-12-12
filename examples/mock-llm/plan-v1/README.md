@@ -12,3 +12,17 @@ files so the CLI, web UI and tests run offline. They demonstrate the ready-to-st
 
 The legacy fixtures in `../student-001/` are kept byte-for-byte. Their candidate stage predates plan-v1,
 so replaying it through the current pipeline fails schema validation; nothing is filled in for it.
+
+## Shortlist workflow fixtures (hand-written, not model output)
+
+Used by the web UI's shortlist → selection flow (`--mock`-style replay; see the main README):
+
+- `analyze-profile-compact.json`: the compact-analysis equivalent of `analyze-profile.json`, with the same deliberate
+  faults (an unsupported Docker quote that must be dropped and downgraded, a gap citing unknown `req-99` that must be
+  dropped) plus an unknown quote id (`q99`) that must be ignored.
+- `generate-concepts.json`: six provisional concepts. `concept-5` targets only the dropped gap and must not be
+  selectable; `concept-4` is ambitious (its plan is over budget and must be rejected); `concept-6` is a near-duplicate
+  of `concept-1` and is shown with an advisory.
+- `generate-plan.<concept-id>.json`: the full plan replayed for each selectable concept. They reuse the recorded
+  `generate-candidates.json` candidates (`cand-1`, `cand-2`, `cand-3`, `cand-4`, `cand-6`) with the concept id.
+  The mock transport picks `<stage>.<fixtureKey>.json` when a request names a fixture key; live transports ignore it.

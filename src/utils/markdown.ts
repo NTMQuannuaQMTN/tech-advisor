@@ -6,6 +6,7 @@ import type {
   RecommendationV1,
   StructuredReport,
 } from "../schemas/recommendation.ts";
+import type { Shortlist } from "../schemas/shortlist.ts";
 import { CRITERIA } from "../schemas/recommendation.ts";
 import { formatHours } from "../services/plan.ts";
 import { WEIGHTS } from "../services/rules.ts";
@@ -95,12 +96,12 @@ ${rubricDetails(rec)}
  */
 export function renderPlanRecommendation(
   rec: Recommendation,
-  report: Pick<StructuredReport, "gaps" | "time_budget">,
+  report: Pick<StructuredReport, "gaps" | "time_budget"> & Partial<Pick<StructuredReport, "selection">>,
 ): string {
   const p = rec.plan;
   const tb = report.time_budget;
   const pct = Math.round(p.target_fraction * 100);
-  const role = rec.rank === 1 ? " — start here" : " — alternative";
+  const role = report.selection ? " — your selected project" : rec.rank === 1 ? " — start here" : " — alternative";
   const linked = rec.milestones.find((m) => m.id === rec.first_task.milestone_id);
   const stretchHours =
     p.stretch_estimated_hours === null ? "not estimated" : `~${formatHours(p.stretch_estimated_hours)}`;
@@ -183,6 +184,17 @@ function renderRecommendationsSection(report: AnyStructuredReport): string {
 
 ${legacy}`;
   }
+  if (report.selection) {
+    const sel = report.selection;
+    const rec = report.recommendations[0]!;
+    return `## 5. Your selected project — validated plan
+
+You chose **“${esc(sel.concept_title)}”** from a provisional shortlist of ${sel.shortlist_concept_count} concept${sel.shortlist_concept_count === 1 ? "" : "s"}. Only this concept was planned in full. Its plan passed the planning checks below; it was **not** compared or ranked against the other concepts, which were not planned.
+
+Begin with its first task (~${formatHours(rec.first_task.estimated_hours)} h): ${esc(rec.first_task.title)}
+
+${renderPlanRecommendation(rec, report)}`;
+  }
   const first = report.recommendations[0]!;
   const others = report.recommendations.length - 1;
   return `## 5. Recommended project plan
@@ -224,7 +236,9 @@ export function renderStructuredMarkdown(report: AnyStructuredReport): string {
 
   const rejected =
     report.rejected_candidates.length === 0
-      ? "_None._"
+      ? "selection" in report && report.selection
+        ? "_Not applicable: only the selected concept was planned. The other shortlisted concepts were not planned or evaluated._"
+        : "_None._"
       : report.rejected_candidates.map((r) => `- **${esc(r.title)}** (${r.candidate_id}): ${esc(r.reasons.join("; "))}`).join("\n");
 
   return `# Project Recommendations — ${esc(report.profile_id)}
@@ -379,4 +393,56 @@ ${list(r.tradeoffs)}
           )
           .join("\n");
   return `## Output ${label}\n\n${body}`;
+}
+
+/** Saved shortlist (provisional concepts). States plainly that nothing here has been planned or checked. */
+export function renderShortlistMarkdown(shortlist: Shortlist): string {
+  const gapsById = new Map(shortlist.gaps.map((g) => [g.id, g]));
+  const jobsById = new Map(shortlist.jobs.map((j) => [j.id, j]));
+  const banner = [
+    shortlist.synthetic_input ? "> **Synthetic data.** This shortlist was generated from synthetic test inputs." : "",
+    shortlist.mode === "mock" ? "> **Mock run.** Generated from recorded fixture responses, not a live model call." : "",
+  ]
+    .filter(Boolean)
+    .join("\n>\n");
+  const concepts = shortlist.concepts
+    .map((c) => {
+      const ext = c.extends_existing_project.project_name
+        ? `\n- **Extends your project:** ${esc(c.extends_existing_project.project_name)} — ${esc(c.extends_existing_project.additional_scope ?? "no additional scope stated")}`
+        : "";
+      const status = c.selectable ? "can be planned" : `cannot be planned: ${esc(c.blocking_reasons.join("; "))}`;
+      return `### ${c.model_order}. ${esc(c.title)} _(provisional · ${status})_
+
+${esc(c.description)}
+
+- **Intended outcome:** ${esc(c.outcome)}
+- **Skill areas:** ${esc(c.targeted_gap_ids.map((id) => gapsById.get(id)?.capability ?? id).join("; ") || "—")}
+- **Supported by jobs:** ${esc(c.supporting_job_ids.map((id) => jobsById.get(id)?.title ?? id).join("; ") || "—")}
+- **Likely technologies:** ${esc(c.technologies.join(", "))}
+- **Expected difficulty:** ${c.difficulty}${ext}
+- **Why it may fit:** ${esc(c.fit)}
+- **Key trade-off:** ${esc(c.key_tradeoff)}
+- **Important uncertainty:** ${esc(c.key_uncertainty)}
+${c.advisories.length ? `- **May not pass the full planning checks:** ${esc(c.advisories.join(" "))}\n` : ""}`;
+    })
+    .join("\n");
+  return `# Provisional project shortlist — ${esc(shortlist.profile_id)}
+
+${banner}
+
+> **Provisional.** ${esc(shortlist.ordering_note)} Choose one concept to have it planned in full and checked.
+
+- **Target roles:** ${esc(shortlist.target_roles.join(", "))}
+- **Time budget:** ${shortlist.time_budget.hours_per_week} h/week × ${shortlist.time_budget.weeks} weeks = ${shortlist.time_budget.total_hours} hours
+- **Model:** ${esc(shortlist.model)}
+
+## Concepts
+
+${concepts || "_No concepts were generated._"}
+
+## Limitations
+
+${list(shortlist.limitations)}
+
+${shortlist.warnings.length ? `<details><summary>Processing warnings (${shortlist.warnings.length})</summary>\n\n${list(shortlist.warnings)}\n\n</details>\n` : ""}`;
 }

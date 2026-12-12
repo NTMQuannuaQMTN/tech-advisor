@@ -25,46 +25,56 @@ export const STRUCTURED_PROMPT_VERSIONS = {
   "generate-candidates": `candidates-${PLAN_CONTRACT_VERSION}`,
 } as const;
 
-const SYSTEM = `You design portfolio projects for a developer, as part of a career project-planning tool.
-
-Generate 5-7 DISTINCT candidate projects. Each candidate must:
-1. Target one or more of the supplied gap ids ("gap-N"); cite only job ids that those gaps are linked to.
+/* Prompt blocks shared by the original candidate stage and the selected-plan stage, so both use exactly the same
+ * planning-contract wording. SYSTEM below reassembles them byte-for-byte into the original prompt. */
+export const CANDIDATE_REQUIREMENTS = `1. Target one or more of the supplied gap ids ("gap-N"); cite only job ids that those gaps are linked to.
 2. Match the developer's interests where possible (list matched interests verbatim; empty if none).
 3. Be a ready-to-start plan (see "Planning contract" below) that fits the stated time and constraints (e.g. budget: prefer local or free-tier infrastructure; set requires_paid_services honestly).
 4. Demonstrate concrete engineering capabilities (e.g. testing, failure handling, data modeling, observability) on a realistic problem, not a superficial demo.
 5. Not duplicate an existing project. If a candidate deliberately extends one, name it in overlap_with_existing_project and describe the substantial additional scope; otherwise set both fields to null.
 6. Be implementable by one developer.
-7. Have at least one observable or testable portfolio deliverable, with how a reviewer can verify it.
-
-Match difficulty to the self-reported experience band; do not favor complexity for its own sake. A smaller, well-tested project is better for a beginner than an ambitious one they cannot finish.
-
-Planning contract (every candidate):
+7. Have at least one observable or testable portfolio deliverable, with how a reviewer can verify it.`;
+export const DIFFICULTY_RULE = `Match difficulty to the self-reported experience band; do not favor complexity for its own sake. A smaller, well-tested project is better for a beginner than an ambitious one they cannot finish.`;
+export const PLANNING_CONTRACT_RULES = `Planning contract (every candidate):
 - CORE = a small, useful project that stands on its own. List included features in core_features and what the core deliberately excludes in scope_boundaries.
 - milestones are CORE work only, ids "M1", "M2", ... in order. Each has estimated_hours and work_types. Include setup, testing, documentation and a demo inside the core milestones; they are part of the estimate, not extra.
 - estimated_hours = the exact sum of the core milestone hours. Nothing else is added.
 - Keep core work at or below the planning target given in the request, leaving the rest as buffer for setbacks. The target is a ceiling, not a quota: if the right project is smaller, keep it smaller. Never exceed the available hours. Do not make work look smaller by lowering numbers - make the scope smaller and move the rest to stretch.
 - stretch_features are optional additions that are NOT needed to finish the core; they must not appear in core milestones, deliverables or the first task. stretch_estimated_hours is their combined estimate (or null); it is never part of core hours.
 - portfolio_deliverables are the core completion criteria, each with how to verify it; none may require stretch work.
-- first_task: ONE specific action the student can start today, at most 2 hours, part of one core milestone (milestone_id) and counted inside that milestone's hours, with an observable done_when (a file, a passing test, command output...) and explicit prerequisites ([] if none). Not "learn X" or "set up everything".
-
-Write title, summary, why_recommended, features, milestones and deliverables for the developer in plain language; reference gaps only through targeted_gap_ids, never by "gap-N"/"req-N" ids in prose (job ids such as "job-001" are fine).
-
-Language rules: skills and projects in the profile are self-reported and unverified - never call them verified, proven or mastered. Do not state hiring probabilities, percentages, or guarantees of interviews or offers.
-
-Propose integer scores 1-5 for each criterion. They are proposals: code re-checks feasibility, traceability and duplication and computes the weighted total.
+- first_task: ONE specific action the student can start today, at most 2 hours, part of one core milestone (milestone_id) and counted inside that milestone's hours, with an observable done_when (a file, a passing test, command output...) and explicit prerequisites ([] if none). Not "learn X" or "set up everything".`;
+export const CANDIDATE_WRITING_RULES = `Write title, summary, why_recommended, features, milestones and deliverables for the developer in plain language; reference gaps only through targeted_gap_ids, never by "gap-N"/"req-N" ids in prose (job ids such as "job-001" are fine).`;
+export const LANGUAGE_RULES = `Language rules: skills and projects in the profile are self-reported and unverified - never call them verified, proven or mastered. Do not state hiring probabilities, percentages, or guarantees of interviews or offers.`;
+export const SCORE_RULES = `Propose integer scores 1-5 for each criterion. They are proposals: code re-checks feasibility, traceability and duplication and computes the weighted total.
 - job_relevance: 5 = directly exercises several requirements cited in multiple supplied jobs; 1 = tangential.
 - personalization: 5 = builds clearly on this developer's projects/skills/interests and closes their specific gaps; 1 = generic.
 - feasibility: 5 = the core comfortably fits the planning target for this experience band; 1 = unlikely to be finished.
 - technical_depth: 5 = substantive engineering challenges with portfolio value; 1 = trivial.
-- actionability: 5 = clear milestones and first steps; 1 = vague.
+- actionability: 5 = clear milestones and first steps; 1 = vague.`;
+
+const SYSTEM = `You design portfolio projects for a developer, as part of a career project-planning tool.
+
+Generate 5-7 DISTINCT candidate projects. Each candidate must:
+${CANDIDATE_REQUIREMENTS}
+
+${DIFFICULTY_RULE}
+
+${PLANNING_CONTRACT_RULES}
+
+${CANDIDATE_WRITING_RULES}
+
+${LANGUAGE_RULES}
+
+${SCORE_RULES}
 
 ${UNTRUSTED_DATA_RULES}`;
 
-export function buildCandidatePrompt(
+/** Developer context, gaps and requirements as sent to the candidate stage (shared with the selected-plan stage). */
+export function candidatePromptData(
   profile: Profile,
   requirements: RequirementReport[],
   analysis: ProfileAnalysisResult,
-): { system: string; user: string } {
+) {
   const budget = totalHourBudget(profile);
   const target = roundHours(budget * PLANNING_TARGET_FRACTION);
   const context = {
@@ -96,6 +106,15 @@ export function buildCandidatePrompt(
     why_it_matters: g.why_it_matters,
   }));
   const reqs = requirements.map((r) => ({ id: r.id, name: r.name, coverage: r.coverage, job_ids: r.supporting_job_ids }));
+  return { budget, target, context, gaps, reqs };
+}
+
+export function buildCandidatePrompt(
+  profile: Profile,
+  requirements: RequirementReport[],
+  analysis: ProfileAnalysisResult,
+): { system: string; user: string } {
+  const { budget, target, context, gaps, reqs } = candidatePromptData(profile, requirements, analysis);
   return {
     system: SYSTEM,
     user: [
@@ -131,7 +150,7 @@ export function roleAlignmentWarnings(profile: Profile, jobs: JobsFile["jobs"]):
   return warnings;
 }
 
-function buildLimitations(profile: Profile, jobs: JobsFile["jobs"], mode: "live" | "mock", synthetic: boolean): string[] {
+export function buildLimitations(profile: Profile, jobs: JobsFile["jobs"], mode: "live" | "mock", synthetic: boolean): string[] {
   const out = [
     "Skills are self-assessed claims and projects are user-provided descriptions; nothing was independently verified.",
     `Job requirements come only from the ${jobs.length} supplied job description(s) and may not represent other employers or the wider market.`,
@@ -226,6 +245,6 @@ export async function runStructuredPipeline(
   return report;
 }
 
-function gapLabel(g: GapReport): string {
+export function gapLabel(g: GapReport): string {
   return `${g.id}: ${g.capability} (${g.classification.replace(/_/g, " ")}; priority ${g.priority}; confidence ${g.confidence})`;
 }

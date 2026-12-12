@@ -1,0 +1,124 @@
+{
+  "candidate": {
+    "id": "concept-3",
+    "title": "Test Suite, Docker and CI Pipeline for the Task Management API",
+    "summary": "Migrate your existing Task Management API to TypeScript, add integration tests, containerize it and run checks in CI.",
+    "why_recommended": "Builds on the project you already described instead of starting over, and adds the testing, TypeScript, Docker and CI/CD that job-001 and job-002 name. The smallest option here, with plenty of buffer.",
+    "targeted_gap_ids": [
+      "gap-1",
+      "gap-3",
+      "gap-4"
+    ],
+    "supporting_job_ids": [
+      "job-001",
+      "job-002"
+    ],
+    "matched_interests": [
+      "Backend systems"
+    ],
+    "technologies": [
+      "TypeScript",
+      "Node.js",
+      "Express",
+      "PostgreSQL",
+      "Docker",
+      "GitHub Actions",
+      "Vitest"
+    ],
+    "estimated_hours": 14,
+    "difficulty": "beginner",
+    "core_features": [
+      "Incremental TypeScript migration of the existing codebase",
+      "Integration tests against a disposable PostgreSQL container",
+      "Dockerfile and docker-compose for local development",
+      "CI workflow that runs lint, type-check and tests on every push"
+    ],
+    "scope_boundaries": [
+      "No new API features",
+      "No deployment to a hosting provider"
+    ],
+    "stretch_features": [
+      "Coverage badge in the README",
+      "Automated deployment to a free-tier host"
+    ],
+    "stretch_estimated_hours": 4,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Setup and TypeScript migration",
+        "description": "Add tsconfig and convert modules one at a time with strict types.",
+        "estimated_hours": 5,
+        "work_types": [
+          "setup",
+          "implementation"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Integration tests",
+        "description": "Tests for auth and CRUD paths against a throwaway PostgreSQL container.",
+        "estimated_hours": 4,
+        "work_types": [
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "Docker and CI workflow",
+        "description": "Dockerfile, docker-compose and a GitHub Actions workflow for lint, type-check and tests.",
+        "estimated_hours": 3,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M4",
+        "title": "Before/after write-up",
+        "description": "README section explaining what changed, with links to the commits for each milestone.",
+        "estimated_hours": 2,
+        "work_types": [
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Add tsconfig.json and convert one route module to TypeScript",
+      "milestone_id": "M1",
+      "estimated_hours": 1,
+      "done_when": "`npx tsc --noEmit` passes with the converted module committed on a branch",
+      "prerequisites": [
+        "Access to the existing Task Management API code"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Green CI runs",
+        "how_to_verify": "The repository's Actions history shows passing lint, type-check and test jobs."
+      },
+      {
+        "deliverable": "Before/after write-up",
+        "how_to_verify": "README section links the commit for each milestone."
+      }
+    ],
+    "tradeoffs": [
+      "Less novel than a new project",
+      "Does not address caching or distributed systems"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": "Task Management API",
+      "additional_scope": "Adds a TypeScript migration, an automated test suite, containerization and a CI pipeline, none of which the current project description includes."
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 4,
+      "personalization": 5,
+      "feasibility": 5,
+      "technical_depth": 3,
+      "actionability": 5
+    },
+    "score_rationale": "Highly feasible and personal; moderate depth."
+  }
+}

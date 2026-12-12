@@ -72,6 +72,7 @@ describe("web server", () => {
     for (const file of [
       "/app.js",
       "/intake.mjs",
+      "/report-view.mjs",
       "/shared/input-limits.mjs",
       "/vendor/pdf.mjs",
       "/vendor/pdf.worker.mjs",

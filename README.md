@@ -14,6 +14,41 @@ Run `npm install` and `npm run web`, then open `http://localhost:3000` (or set `
 
 For end-to-end offline validation: `CPS_NO_DOTENV=1 WEB_OFFLINE_ONLY=1 WEB_PORT=4922 npm run web` (also clear inherited provider-key environment variables). Offline mode forces saved-fixture replay server-side, including requests asking for live mode, and skips provider model-list requests. The UI labels this as a flow check rather than new career advice. Use `tests/fixtures/resume/long-multiple-projects.pdf` and the matching synthetic job description in `tests/fixtures/resume/target-job.txt` for a compatible full-flow example. Arbitrary inputs may legitimately fail evidence checks against fixed responses; those checks are never bypassed.
 
+## Shortlist first, then one full plan (web UI)
+
+The main page now works in two steps. The legacy one-step `/api/run` endpoint, the developer console and the CLI are unchanged.
+
+1. **Provisional shortlist** (`POST /api/shortlist`, 3 calls): job analysis → compact profile analysis → 5–7 compact
+   project *ideas*. Each idea has a title, a short description, the intended outcome, targeted gaps, supporting jobs,
+   likely technologies, whether it extends an existing project, and a brief fit, trade-off and uncertainty. Ideas have
+   **no** hours, milestones, buffer, deliverables, stretch plan, first task or scores, and they are not ranked: they are
+   listed in the model's order and labelled provisional. Ideas that cannot be grounded in an identified gap and a supplied
+   job cannot be selected; signs that an idea may fail the full checks are shown as advisories only.
+2. **One validated plan** (`POST /api/select`, 1 call): the user picks one idea. One full plan-v1 candidate is
+   generated for it and goes through the unchanged checks (`evaluateCandidate` and the final report validation). The
+   result is a schema-v2 report with a `selection` record and is described as the selected project's validated plan,
+   not as the winner of a ranking. A plan that fails is shown as a failure with its reasons; no plan is shown for it.
+
+Workflow rules:
+- The server keeps the workflow: the validated input snapshot and its hashes, the processed analysis, the shortlist and
+  **one LLM session**. The call limit and cost ceiling therefore cover the shortlist, every selection, retries and
+  parse repairs together; a selection never gets a fresh allowance, and the limit check runs before every request.
+- A selection sends only the workflow id, the concept id and the client's current inputs. The inputs are used only to
+  reject a selection made after they changed (`409 inputs_changed`); the plan always uses the server's snapshot. Model,
+  effort, mode, spend totals, analysis data and approval flags are not accepted from the client.
+- A new shortlist supersedes the previous workflow (`409 workflow_superseded`); workflows expire after 2 hours
+  (`410 workflow_expired`) and do not survive a server restart (`404 workflow_not_found`). Re-selecting an idea that was
+  already planned returns the stored result without a new call.
+- Files: `outputs/web/<stamp>-<profile>-shortlist/` holds `shortlist.{json,md}` and run records; each selection adds
+  `plan-<n>-<concept>/` with `report.{json,md}` (or `plan-result.json` for a failed plan) and run records listing every
+  call of the workflow so far.
+
+The compact profile analysis (`analyze-profile-compact`) receives exactly the same complete profile as the original
+stage. Each supporting profile passage is quoted once and referenced by id; gaps reference quotes instead of free-text
+notes; prose is asked to be short. An explicit adapter converts it into the unchanged processed analysis and applies
+the original verification, so unverifiable quotes are dropped and unsupported statuses downgraded as before. A gap's
+`existing_profile_evidence` now lists only verified quotes (`Project “…”: “…”`).
+
 ## Purpose and hypothesis
 
 > Given a developer's existing skills, projects, career goals and target job descriptions, an AI system can
@@ -295,6 +330,7 @@ A transient provider error after a request has already taken at least 60 seconds
 ## Cost controls
 
 - 3 calls per structured run, 1 per baseline run, and 1 per optional judge. No recursion and no multi-round generation.
+- Web shortlist workflow: 3 calls for the shortlist plus 1 per idea the user chooses to plan, all inside the same per-run call limit and cost ceiling (they are not reset between steps).
 - Hard limits on calls per run (retries count), input characters per call, and output tokens per call.
 - Bounded retries for transient errors only. Refusals and truncation fail fast with a clear message.
 - Malformed / schema-invalid output gets at most `LLM_MAX_PARSE_ATTEMPTS` attempts, then a clear error.

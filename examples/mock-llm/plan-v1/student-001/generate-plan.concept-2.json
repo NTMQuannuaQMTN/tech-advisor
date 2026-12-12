@@ -1,0 +1,122 @@
+{
+  "candidate": {
+    "id": "concept-2",
+    "title": "Read-Through Cache Layer with Load Testing",
+    "summary": "A catalog API backed by PostgreSQL with a Redis read-through cache, measured with a load test.",
+    "why_recommended": "Targets the caching and Redis requirements in job-001 and job-002 with measurable results you can discuss.",
+    "targeted_gap_ids": [
+      "gap-2",
+      "gap-1"
+    ],
+    "supporting_job_ids": [
+      "job-001",
+      "job-002"
+    ],
+    "matched_interests": [
+      "Backend systems"
+    ],
+    "technologies": [
+      "TypeScript",
+      "Express",
+      "PostgreSQL",
+      "Redis",
+      "k6"
+    ],
+    "estimated_hours": 24,
+    "difficulty": "intermediate",
+    "core_features": [
+      "Catalog API backed by PostgreSQL",
+      "Redis read-through cache with TTL and invalidation on writes",
+      "Integration tests for cache hits, misses and invalidation",
+      "k6 load test comparing cached and uncached latency"
+    ],
+    "scope_boundaries": [
+      "No cache stampede protection",
+      "No dashboards or cloud deployment"
+    ],
+    "stretch_features": [
+      "Request coalescing to prevent cache stampedes",
+      "Grafana dashboard for the cache hit rate"
+    ],
+    "stretch_estimated_hours": 6,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Setup and catalog API",
+        "description": "Project scaffold, catalog table, seed data and GET endpoints with tests.",
+        "estimated_hours": 7,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Read-through cache and invalidation",
+        "description": "Redis cache-aside reads with TTL and invalidation on writes, with consistency tests.",
+        "estimated_hours": 7,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "Load test",
+        "description": "k6 scenarios for cached and uncached reads.",
+        "estimated_hours": 6,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M4",
+        "title": "Results write-up and demo",
+        "description": "README with latency and hit-rate results and a recorded demo.",
+        "estimated_hours": 4,
+        "work_types": [
+          "documentation",
+          "demo"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Create the catalog table migration and a GET /items/:id endpoint that reads from PostgreSQL",
+      "milestone_id": "M1",
+      "estimated_hours": 2,
+      "done_when": "`curl localhost:3000/items/1` returns the seeded item as JSON and its integration test passes",
+      "prerequisites": [
+        "Docker installed",
+        "Node.js 20 or newer"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Benchmark results in the README",
+        "how_to_verify": "Reviewer reruns `npm run bench` and gets comparable latency numbers."
+      },
+      {
+        "deliverable": "Cache consistency tests",
+        "how_to_verify": "`npm test` covers stale-read and invalidation cases."
+      }
+    ],
+    "tradeoffs": [
+      "Narrower than the job queue; less distributed-systems content"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 5,
+      "personalization": 4,
+      "feasibility": 4,
+      "technical_depth": 4,
+      "actionability": 5
+    },
+    "score_rationale": "Strong overlap with caching, Redis and testing requirements."
+  }
+}

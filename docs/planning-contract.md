@@ -142,6 +142,14 @@ Ranking is unchanged: the same weights, rules and tie-breaks. The report says "S
 and links to its first task. Alternatives are kept and labelled. Rankings are a planning aid, not a
 prediction of hiring outcomes.
 
+## Plans for a selected shortlist idea
+
+In the web UI's shortlist workflow, only the idea the user selects is planned. Its plan uses this contract unchanged
+(same prompt blocks, same `evaluateCandidate` rules and penalties, same weighted-score minimum, same final report
+validation). The report carries a `selection` record, holds at most that one plan, and is described as the selected
+project's validated plan; it was not ranked against the other ideas, which were never planned. Shortlist ideas
+themselves carry no hours, buffer, milestones or scores, so none of these figures exist until an idea is planned.
+
 ## Historical outputs
 
 - **Schema-v1 reports stay readable.** `AnyStructuredReportSchema` accepts v1 and v2, and the

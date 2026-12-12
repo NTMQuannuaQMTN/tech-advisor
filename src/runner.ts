@@ -9,6 +9,7 @@ import { BASELINE_PROMPT_VERSION, runBaseline } from "./evaluation/baseline.ts";
 import type { JobsFile } from "./schemas/job.ts";
 import type { Profile } from "./schemas/profile.ts";
 import type { BaselineReport, StructuredReport } from "./schemas/recommendation.ts";
+import { SHORTLIST_CONTRACT_VERSION, type Shortlist } from "./schemas/shortlist.ts";
 import {
   LlmSession,
   createLiveTransport,
@@ -22,9 +23,17 @@ import {
 } from "./services/llm.ts";
 import { PLAN_CONTRACT_VERSION } from "./services/plan.ts";
 import { STRUCTURED_PROMPT_VERSIONS, runStructuredPipeline } from "./services/recommend.ts";
+import {
+  SHORTLIST_PROMPT_VERSIONS,
+  planSelectedConcept,
+  runShortlist,
+  type PlanOutcome,
+  type PlanningContext,
+  type SelectionRef,
+} from "./services/shortlist.ts";
 import { InputError } from "./utils/errors.ts";
 import { toJson, writeFileSafe } from "./utils/files.ts";
-import { renderBaselineMarkdown, renderStructuredMarkdown } from "./utils/markdown.ts";
+import { renderBaselineMarkdown, renderShortlistMarkdown, renderStructuredMarkdown } from "./utils/markdown.ts";
 
 export interface SessionBundle {
   session: LlmSession;
@@ -149,6 +158,96 @@ export async function executeRecommend(
     return { report, markdown, usage: bundle.session.usageSummary(), outDir };
   } catch (err) {
     writeRunRecords(outDir, bundle, { ...meta, outcome: "failed", error: errorMessage(err) }, true);
+    throw err;
+  }
+}
+
+export interface ShortlistRunResult {
+  shortlist: Shortlist;
+  context: PlanningContext;
+  markdown: string;
+  usage: UsageSummary;
+  outDir: string;
+}
+
+const shortlistVersions = () => ({
+  shortlist_contract_version: SHORTLIST_CONTRACT_VERSION,
+  report_schema_version: "2",
+  plan_contract_version: PLAN_CONTRACT_VERSION,
+  prompts: SHORTLIST_PROMPT_VERSIONS,
+});
+
+/**
+ * Shortlist phase: job analysis, compact profile analysis and provisional concepts. Writes shortlist.{json,md} and
+ * run records into a prepared `outDir`. The returned context stays server-side for a later selection.
+ */
+export async function executeShortlist(
+  bundle: SessionBundle,
+  profile: Profile,
+  jobs: JobsFile,
+  outDir: string,
+  meta: RunMeta,
+  overwrite: boolean,
+): Promise<ShortlistRunResult> {
+  meta = { ...meta, versions: shortlistVersions(), input_sha256: inputHashes(profile, jobs) };
+  try {
+    const { shortlist, context } = await runShortlist(bundle.session, profile, jobs, { mode: bundle.mode });
+    const markdown = renderShortlistMarkdown(shortlist);
+    writeFileSafe(path.join(outDir, "shortlist.json"), toJson(shortlist), overwrite);
+    writeFileSafe(path.join(outDir, "shortlist.md"), markdown, overwrite);
+    writeRunRecords(outDir, bundle, { ...meta, phase: "shortlist", outcome: "success" }, overwrite);
+    return { shortlist, context, markdown, usage: bundle.session.usageSummary(), outDir };
+  } catch (err) {
+    writeRunRecords(outDir, bundle, { ...meta, phase: "shortlist", outcome: "failed", error: errorMessage(err) }, true);
+    throw err;
+  }
+}
+
+export interface SelectedPlanRunResult {
+  outcome: PlanOutcome;
+  markdown: string | null;
+  usage: UsageSummary;
+  outDir: string;
+}
+
+/**
+ * Selected-plan phase: one full plan for one concept, using the workflow's existing session (cumulative limits).
+ * Writes into a new `outDir` (never over the shortlist). On success: report.{json,md}; on a failed check:
+ * plan-result.json with the reasons (no report). Run records always list every call of the workflow so far.
+ */
+export async function executeSelectedPlan(
+  bundle: SessionBundle,
+  context: PlanningContext,
+  selection: SelectionRef,
+  outDir: string,
+  meta: RunMeta,
+  overwrite: boolean,
+): Promise<SelectedPlanRunResult> {
+  meta = {
+    ...meta,
+    versions: shortlistVersions(),
+    input_sha256: inputHashes(context.profile, context.jobsFile),
+  };
+  const selectionMeta = { workflow_id: selection.workflowId, concept_id: selection.conceptId };
+  try {
+    const outcome = await planSelectedConcept(bundle.session, context, selection, { mode: bundle.mode });
+    let markdown: string | null = null;
+    if (outcome.ok) {
+      markdown = renderStructuredMarkdown(outcome.report);
+      writeFileSafe(path.join(outDir, "report.json"), toJson(outcome.report), overwrite);
+      writeFileSafe(path.join(outDir, "report.md"), markdown, overwrite);
+    } else {
+      writeFileSafe(path.join(outDir, "plan-result.json"), toJson(outcome), overwrite);
+    }
+    writeRunRecords(
+      outDir,
+      bundle,
+      { ...meta, phase: "selected-plan", selection: selectionMeta, outcome: outcome.ok ? "success" : `plan_${outcome.outcome}` },
+      overwrite,
+    );
+    return { outcome, markdown, usage: bundle.session.usageSummary(), outDir };
+  } catch (err) {
+    writeRunRecords(outDir, bundle, { ...meta, phase: "selected-plan", selection: selectionMeta, outcome: "failed", error: errorMessage(err) }, true);
     throw err;
   }
 }

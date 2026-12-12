@@ -39,10 +39,11 @@ Part 4 - uncertainties: what the profile does not let you judge.
 
 ${UNTRUSTED_DATA_RULES}`;
 
-export function buildProfileAnalysisPrompt(
-  profile: Profile,
-  requirements: RequirementReport[],
-): { system: string; user: string } {
+/**
+ * The profile and requirement data sent to the profile-analysis stage. Shared by the original and the compact
+ * prompt so both receive exactly the same (complete, untruncated) profile.
+ */
+export function profileAnalysisData(profile: Profile, requirements: RequirementReport[]) {
   const profileData = {
     education_level: profile.education_level,
     target_roles: profile.target_roles,
@@ -62,6 +63,14 @@ export function buildProfileAnalysisPrompt(
     requirement_type: r.requirement_type,
     coverage: r.coverage,
   }));
+  return { profileData, reqData };
+}
+
+export function buildProfileAnalysisPrompt(
+  profile: Profile,
+  requirements: RequirementReport[],
+): { system: string; user: string } {
+  const { profileData, reqData } = profileAnalysisData(profile, requirements);
   return {
     system: SYSTEM,
     user: [
@@ -87,7 +96,8 @@ function projectText(p: Profile["existing_projects"][number]): string {
   return [p.name, p.description, p.technologies.join(", "), ...p.evidence].join("\n");
 }
 
-function verifyProfileEvidence(ev: ProfileEvidence, profile: Profile): boolean {
+/** True when the cited excerpt really appears in the named skill or project of the profile. */
+export function verifyProfileEvidence(ev: ProfileEvidence, profile: Profile): boolean {
   const name = ev.source_name.trim().toLowerCase();
   if (ev.source === "skill") {
     const skill = profile.skills.find((s) => s.name.toLowerCase() === name);

@@ -8,6 +8,8 @@ import {
   MAX_PROJECT_DESCRIPTION_CHARS,
   projectTextSize,
 } from "/intake.mjs";
+import { renderDeliverables, renderEvidence } from "/report-view.mjs";
+import { renderShortlist, renderPlanFailure, STALE_SHORTLIST } from "/shortlist-view.mjs";
 const $ = (id) => document.getElementById(id);
 const state = {
   config: null,
@@ -21,6 +23,9 @@ const state = {
   jobLabels: {},
   poll: null,
   clock: null,
+  // Current shortlist workflow. Authoritative context (inputs, analysis, limits) stays on the server;
+  // this only holds what is needed to display it and to name it in a selection request.
+  workflow: null,
 };
 const esc = (s) =>
   String(s ?? "").replace(
@@ -41,13 +46,26 @@ async function api(url, options) {
   const body = await response.json().catch(() => ({
     error: "The server returned an unreadable response. Please try again.",
   }));
-  if (!response.ok)
-    throw new Error(
+  if (!response.ok) {
+    const err = new Error(
       body.error || "The request could not be completed. Please try again.",
     );
+    err.code = body.code;
+    throw err;
+  }
   return body;
 }
 function markStale() {
+  const w = state.workflow;
+  if (w && !w.sample && !w.stale) {
+    w.stale = true;
+    if (!state.report && $("output").querySelector(".concept"))
+      showShortlist({ focus: false });
+  }
+  if (!state.report && w && !w.sample) {
+    $("runStatus").textContent = STALE_SHORTLIST;
+    return;
+  }
   if (state.report)
     $("runStatus").textContent = state.sample
       ? "The sample uses a fixed synthetic profile, independent of your edits."
@@ -279,6 +297,11 @@ function syncButtons() {
     .forEach((b) => (b.disabled = locked || !state.examples));
   $("resumeFile").disabled = state.busy;
   $("readText").disabled = locked;
+  document
+    .querySelectorAll(".plan-concept")
+    .forEach((b) => (b.disabled = locked || !!state.workflow?.stale));
+  const back = $("backToShortlist");
+  if (back) back.disabled = locked;
 }
 $("resumeFile").addEventListener("change", (e) => {
   if (e.target.files[0]) void readFile(e.target.files[0]);
@@ -322,6 +345,25 @@ function download(name, text, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Printing (the "Save as PDF" button or Cmd/Ctrl+P) shows only the report. Collapsed
+// sections are opened so the PDF is complete, then restored afterwards. The page title
+// becomes the browser's suggested PDF file name.
+const printState = { active: false, opened: [], title: "" };
+window.addEventListener("beforeprint", () => {
+  if (!state.report || printState.active) return;
+  printState.active = true;
+  printState.opened = [...$("output").querySelectorAll("details:not([open])")];
+  for (const d of printState.opened) d.open = true;
+  printState.title = document.title;
+  document.title = state.sample ? "sample-project-plan" : "my-project-plan";
+});
+window.addEventListener("afterprint", () => {
+  if (!printState.active) return;
+  printState.active = false;
+  for (const d of printState.opened) d.open = false;
+  printState.opened = [];
+  document.title = printState.title;
+});
 function explain(text) {
   let out = String(text);
   for (const [id, label] of Object.entries(state.jobLabels).sort(
@@ -330,50 +372,74 @@ function explain(text) {
     out = out.replaceAll(id, label);
   return esc(out);
 }
-function renderResult(result, sample) {
+function renderResult(result, sample, view = {}) {
   if (!result?.ok) throw new Error(result?.error || "No report was returned.");
   const offline = !sample && result.mode === "mock";
   const r = result.report;
+  // A plan for one idea the user selected: describe it as that project's validated plan, never as a ranking.
+  const selected = r.selection ? r.selection : null;
   state.report = r;
   state.markdown = result.markdown;
   state.sample = sample;
   let html =
+    '<p class="print-only print-meta">Tech Advisor · ' +
+    esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) +
+    "</p>" +
     '<div class="report-top"><p class="eyebrow">' +
-    (sample
-      ? "SAMPLE PLAN · SYNTHETIC PROFILE"
-      : offline
-        ? "OFFLINE FLOW CHECK · SAVED FIXTURES"
-        : "YOUR NEXT CHAPTER") +
+    (selected
+      ? sample
+        ? "SAMPLE PLAN · SYNTHETIC PROFILE · SELECTED IDEA"
+        : offline
+          ? "OFFLINE FLOW CHECK · SELECTED IDEA"
+          : "YOUR SELECTED PROJECT · VALIDATED PLAN"
+      : sample
+        ? "SAMPLE PLAN · SYNTHETIC PROFILE"
+        : offline
+          ? "OFFLINE FLOW CHECK · SAVED FIXTURES"
+          : "YOUR NEXT CHAPTER") +
     "</p><h2>" +
     esc(
-      sample
-        ? "A little inspiration, made concrete."
-        : offline
-          ? "Your reviewed inputs reached the pipeline."
-          : "Your next project starts here.",
+      selected
+        ? "Your selected idea, planned and checked."
+        : sample
+          ? "A little inspiration, made concrete."
+          : offline
+            ? "Your reviewed inputs reached the pipeline."
+            : "Your next project starts here.",
     ) +
     "</h2><p>" +
     esc(
-      sample
-        ? "This example uses a fixed synthetic student profile. It is not an analysis of your résumé."
-        : offline
-          ? "This replays fixed model responses against the reviewed inputs. It tests the workflow and planning checks; it is not a new assessment of your résumé."
-          : r.target_roles.join(" · "),
+      selected
+        ? (sample
+            ? "This example uses a fixed synthetic student profile. It is not an analysis of your résumé. "
+            : offline
+              ? "This replays fixed model responses against the reviewed inputs; it is not a new assessment of your résumé. "
+              : "") +
+            "You chose this idea from a shortlist of " +
+            selected.shortlist_concept_count +
+            ". Its full plan passed the planning checks. It was not ranked against the other ideas, which were not planned."
+        : sample
+          ? "This example uses a fixed synthetic student profile. It is not an analysis of your résumé."
+          : offline
+            ? "This replays fixed model responses against the reviewed inputs. It tests the workflow and planning checks; it is not a new assessment of your résumé."
+            : r.target_roles.join(" · "),
     ) +
     '</p><div class="report-tags"><span>' +
     esc(r.time_budget.hours_per_week) +
     " hours / week</span><span>" +
     esc(r.time_budget.weeks) +
     " weeks</span><span>" +
-    esc(r.recommendations.length) +
-    " project options</span></div></div>";
+    (selected
+      ? "Selected from " + esc(selected.shortlist_concept_count) + " ideas"
+      : esc(r.recommendations.length) + " project options") +
+    "</span></div></div>";
   if (r.recommendations.length === 0)
     html +=
       '<div class="card"><h3>No suitable projects this time</h3><p>No candidate passed the planning rules. Review your time budget and target role before trying again.</p></div>';
   for (const [i, c] of r.recommendations.entries()) {
     html +=
-      '<article class="card recommendation"><p class="eyebrow">OPTION ' +
-      String(i + 1).padStart(2, "0") +
+      '<article class="card recommendation"><p class="eyebrow">' +
+      (selected ? "SELECTED PROJECT" : "OPTION " + String(i + 1).padStart(2, "0")) +
       " · " +
       esc(c.difficulty) +
       "</p><h3>" +
@@ -415,6 +481,7 @@ function renderResult(result, sample) {
     html +=
       "<h4>Keep the core focused</h4>" +
       list(c.core_features) +
+      renderDeliverables(c) +
       "<details><summary>Milestones & what stays out of scope</summary><ol>" +
       c.milestones
         .map(
@@ -445,6 +512,7 @@ function renderResult(result, sample) {
         "<details><summary>Things to consider</summary>" +
         list(c.feasibility_warnings) +
         "</details>";
+    html += renderEvidence(r, c, { jobLabels: state.jobLabels });
     html += "</article>";
   }
   html +=
@@ -463,7 +531,11 @@ function renderResult(result, sample) {
       r.warnings.length +
       " notes about evidence, feasibility or uncertainty. Review the limitations above and the full notes in the JSON download before choosing a project.</div>";
   html +=
-    '<div class="result-actions"><button type="button" id="downloadPlan" class="secondary">Download plan ↓</button><button type="button" id="downloadJson" class="secondary">Download JSON ↓</button></div><p class="help">' +
+    '<div class="result-actions">' +
+    (view.backToShortlist
+      ? '<button type="button" id="backToShortlist" class="secondary">← Back to the shortlist</button>'
+      : "") +
+    '<button type="button" id="downloadPdf" class="secondary">Save as PDF ↓</button><button type="button" id="downloadPlan" class="secondary">Download Markdown ↓</button><button type="button" id="downloadJson" class="secondary">Download JSON ↓</button></div><p class="help result-actions-help">PDF opens your browser’s print dialog. Choose “Save as PDF” as the destination.</p><p class="help">' +
     (sample
       ? "Sample output · no AI calls"
       : offline
@@ -471,6 +543,9 @@ function renderResult(result, sample) {
         : "AI-generated advice · review scope and estimates before committing") +
     "</p>";
   $("output").innerHTML = html;
+  $("downloadPdf").addEventListener("click", () => window.print());
+  if (view.backToShortlist)
+    $("backToShortlist").addEventListener("click", () => showShortlist());
   $("downloadPlan").addEventListener("click", () =>
     download(
       sample ? "sample-project-plan.md" : "my-project-plan.md",
@@ -489,21 +564,16 @@ function renderResult(result, sample) {
   if (window.innerWidth <= 680)
     $("output").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-async function run(body, sample) {
-  if (state.busy || state.reading) return;
-  state.busy = true;
-  syncButtons();
-  error("formError", "");
-  state.jobLabels = Object.fromEntries(
-    body.jobs.jobs.map((j) => [j.id, j.title]),
-  );
+function startProgress(eyebrow, heading, text) {
   const start = Date.now();
   $("output").innerHTML =
     '<div class="loading-result"><p class="eyebrow">' +
-    (sample ? "PREPARING THE SAMPLE" : "CONNECTING THE DOTS") +
+    esc(eyebrow) +
     "</p><h2>" +
-    (sample ? "Opening an example plan…" : "Finding a useful next step…") +
-    '</h2><p>We look at the target job, your profile and the available time, then check the project plans.</p><div class="progress-line"></div><p id="elapsed">Starting…</p><div id="liveProgress" class="live-progress"></div></div>';
+    esc(heading) +
+    "</h2><p>" +
+    esc(text) +
+    '</p><div class="progress-line"></div><p id="elapsed">Starting…</p><div id="liveProgress" class="live-progress"></div></div>';
   state.clock = setInterval(() => {
     if ($("elapsed"))
       $("elapsed").textContent =
@@ -517,51 +587,178 @@ async function run(body, sample) {
       /* Keep the original request in flight. */
     }
   }, 2000);
+  return start;
+}
+function stopProgress() {
+  clearInterval(state.poll);
+  clearInterval(state.clock);
+}
+function showShortlist(options = {}) {
+  const w = state.workflow;
+  if (!w) return;
+  state.report = null;
+  state.markdown = null;
+  state.sample = w.sample;
+  $("output").innerHTML = renderShortlist(w.shortlist, {
+    sample: w.sample,
+    offline: !w.sample && w.mode === "mock",
+    stale: w.stale,
+    allowance: w.allowance,
+    mode: w.mode,
+    plannedConceptIds: Object.keys(w.planned),
+  });
+  for (const b of $("output").querySelectorAll(".plan-concept"))
+    b.addEventListener("click", () => void selectConcept(b.dataset.conceptId));
+  syncButtons();
+  if (options.focus !== false) $("output").focus({ preventScroll: true });
+}
+// Step 1: a provisional shortlist of ideas (job analysis, compact profile analysis, concepts).
+async function run(body, sample) {
+  if (state.busy || state.reading) return;
+  state.busy = true;
+  syncButtons();
+  error("formError", "");
+  const start = startProgress(
+    sample ? "PREPARING THE SAMPLE" : "CONNECTING THE DOTS",
+    sample ? "Opening an example shortlist…" : "Finding a few project ideas…",
+    "We look at the target job, your profile and the available time, then suggest a short list of ideas. You choose one to plan in full.",
+  );
   try {
-    const out = await api("/api/run", {
+    const out = await api("/api/shortlist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ profile: body.profile, jobs: body.jobs, mock: body.mock }),
     });
-    renderResult(out.results.structured, sample);
+    state.workflow = {
+      id: out.workflow.id,
+      mode: out.workflow.mode,
+      shortlist: out.shortlist,
+      sample,
+      // The sample's fixed inputs; a user's own inputs are re-read from the form at selection time.
+      inputs: sample ? { profile: body.profile, jobs: body.jobs } : null,
+      stale: false,
+      allowance: out.allowance,
+      planned: {},
+    };
+    // Label results from the workflow's own job snapshot, never from the editable form.
+    state.jobLabels = Object.fromEntries(out.shortlist.jobs.map((j) => [j.id, j.title]));
+    showShortlist();
     $("runStatus").textContent = sample
-      ? "Sample ready. Upload your résumé to create your own plan."
-      : state.config.offline_only
-        ? "Offline workflow check finished using saved fixtures. No new career advice was generated."
-        : "Plan ready in " +
+      ? "Sample shortlist ready. Choose an idea to see its plan (no AI calls)."
+      : out.workflow.mode === "mock"
+        ? "Offline shortlist ready from saved fixtures. No new career advice was generated."
+        : "Shortlist ready in " +
           Math.round((Date.now() - start) / 1000) +
-          " seconds. Nothing is sent again unless you generate another plan.";
+          " seconds. Choose one idea to plan it in full.";
   } catch (err) {
     error("formError", err.message);
     $("output").innerHTML =
-      '<div class="card"><h2>Your plan couldn’t be completed</h2><p class="help">Your form is still here. Check the message in the form, then try again when you’re ready.</p></div>';
-    $("runStatus").textContent = "No completed report was returned.";
+      '<div class="card"><h2>Your shortlist couldn’t be completed</h2><p class="help">Your form is still here. Check the message in the form, then try again when you’re ready.</p></div>';
+    $("runStatus").textContent = "No shortlist was returned.";
   } finally {
-    clearInterval(state.poll);
-    clearInterval(state.clock);
+    stopProgress();
     state.busy = false;
     syncButtons();
   }
 }
+// Step 2: one full plan for the idea the user selected, checked by the existing planning rules.
+async function selectConcept(conceptId) {
+  const w = state.workflow;
+  if (!w || state.busy || state.reading) return;
+  let inputs = w.inputs;
+  if (!w.sample) {
+    try {
+      const req = buildIntakeRequest(readForm());
+      inputs = { profile: req.profile, jobs: req.jobs };
+    } catch {
+      w.stale = true;
+    }
+  }
+  if (w.stale) {
+    showShortlist();
+    $("runStatus").textContent = STALE_SHORTLIST;
+    return;
+  }
+  const concept = w.shortlist.concepts.find((c) => c.concept_id === conceptId);
+  state.busy = true;
+  syncButtons();
+  error("formError", "");
+  const start = startProgress(
+    w.sample ? "PREPARING THE SAMPLE" : "PLANNING YOUR SELECTED IDEA",
+    "Building a full plan for “" + (concept?.title ?? "your idea") + "”…",
+    w.mode === "mock"
+      ? "Replaying a saved example plan, then running the planning checks. No AI calls are made."
+      : "One AI request builds milestones, a time buffer and a first task; then the planning checks run. The other ideas are not planned.",
+  );
+  try {
+    const out = await api("/api/select", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workflow_id: w.id,
+        concept_id: conceptId,
+        profile: inputs.profile,
+        jobs: inputs.jobs,
+      }),
+    });
+    w.allowance = out.allowance;
+    w.planned[conceptId] = true;
+    state.jobLabels = Object.fromEntries(out.jobs.map((j) => [j.id, j.title]));
+    if (out.ok) {
+      renderResult({ ok: true, report: out.report, markdown: out.markdown, mode: out.mode }, w.sample, {
+        backToShortlist: true,
+      });
+      $("runStatus").textContent = out.cached
+        ? "This idea was already planned for this shortlist; showing the saved result (no new AI call)."
+        : w.mode === "mock"
+          ? "Plan ready from saved fixtures (no AI calls)."
+          : "Plan ready in " + Math.round((Date.now() - start) / 1000) + " seconds.";
+    } else {
+      state.report = null;
+      $("output").innerHTML =
+        renderPlanFailure(out) +
+        '<div class="result-actions"><button type="button" id="backToShortlist" class="secondary">← Back to the shortlist</button></div>';
+      $("backToShortlist").addEventListener("click", () => showShortlist());
+      $("runStatus").textContent = "The selected idea didn’t pass the planning checks, so no plan is shown.";
+    }
+  } catch (err) {
+    const gone = ["workflow_superseded", "workflow_expired", "workflow_not_found", "inputs_changed"].includes(err.code);
+    if (gone) w.stale = true;
+    state.report = null;
+    $("output").innerHTML =
+      '<div class="card" role="alert"><h2>The plan couldn’t be created</h2><p>' +
+      esc(err.message) +
+      '</p></div><div class="result-actions"><button type="button" id="backToShortlist" class="secondary">← Back to the shortlist</button></div>';
+    $("backToShortlist").addEventListener("click", () => showShortlist());
+    $("runStatus").textContent = "No plan was created.";
+  } finally {
+    stopProgress();
+    state.busy = false;
+    syncButtons();
+  }
+}
+function readForm() {
+  const f = {};
+  for (const id of [
+    "role",
+    "education",
+    "level",
+    "hours",
+    "weeks",
+    "interests",
+    "constraints",
+    "jobDescription",
+  ])
+    f[id] = $(id).value;
+  f.skillEntries = readSkills();
+  f.projects = readProjects();
+  f.reviewed = $("reviewed").checked;
+  return f;
+}
 $("advisorForm").addEventListener("submit", (e) => {
   e.preventDefault();
   try {
-    const f = {};
-    for (const id of [
-      "role",
-      "education",
-      "level",
-      "hours",
-      "weeks",
-      "interests",
-      "constraints",
-      "jobDescription",
-    ])
-      f[id] = $(id).value;
-    f.skillEntries = readSkills();
-    f.projects = readProjects();
-    f.reviewed = $("reviewed").checked;
-    void run(buildIntakeRequest(f), false);
+    void run(buildIntakeRequest(readForm()), false);
   } catch (err) {
     error("formError", err.message);
   }
@@ -591,7 +788,7 @@ try {
     api("/api/examples"),
   ]);
   if (state.config.offline_only) {
-    $("generate").textContent = "Test plan flow (offline)";
+    $("generate").textContent = "Test shortlist flow (offline)";
     $("consentText").textContent =
       "I have reviewed these fields and agree to process them locally using saved test fixtures. No AI service is contacted. This checks the workflow and does not generate new career advice.";
   }

@@ -116,6 +116,11 @@ export interface LlmRequest {
   system: string;
   user: string;
   schema: z.ZodType;
+  /**
+   * Optional fixture variant for the mock transport (e.g. the selected concept id), so offline replays can
+   * return a different recorded response per variant. Never sent to a provider; live transports ignore it.
+   */
+  fixtureKey?: string;
 }
 
 export interface LlmRawResponse {
@@ -364,10 +369,17 @@ export function createLiveTransport(
   return config.provider === "soclaas" ? createSoclaasTransport(config, env) : createAnthropicTransport(config, env);
 }
 
-/** Replays recorded responses from `<dir>/<stage>.json`. Used for offline demos and tests. */
+/**
+ * Replays recorded responses from `<dir>/<stage>.json`, or `<dir>/<stage>.<fixtureKey>.json` first when the request
+ * names a fixture variant. Used for offline demos and tests.
+ */
 export function createMockTransport(dir: string): LlmTransport {
   return async (req) => {
-    const file = path.join(dir, `${req.stage}.json`);
+    const variant =
+      req.fixtureKey !== undefined && /^[A-Za-z0-9_-]{1,64}$/.test(req.fixtureKey)
+        ? path.join(dir, `${req.stage}.${req.fixtureKey}.json`)
+        : null;
+    const file = variant && existsSync(variant) ? variant : path.join(dir, `${req.stage}.json`);
     if (!existsSync(file)) {
       throw new LlmRequestError(`Mock response not found for stage "${req.stage}": ${file}`);
     }
@@ -489,7 +501,13 @@ export class LlmSession {
    * One logical generation: bounded parse attempts, each with bounded transient retries.
    * Total provider calls are capped by `maxCallsPerRun` across the whole session.
    */
-  async generate<T>(stage: string, schema: z.ZodType<T>, system: string, user: string): Promise<T> {
+  async generate<T>(
+    stage: string,
+    schema: z.ZodType<T>,
+    system: string,
+    user: string,
+    options: { fixtureKey?: string } = {},
+  ): Promise<T> {
     const inputChars = system.length + user.length;
     if (inputChars > this.config.maxInputChars) {
       throw new LlmLimitError(
@@ -499,7 +517,11 @@ export class LlmSession {
     }
     let lastProblem = "";
     for (let attempt = 1; attempt <= this.config.maxParseAttempts; attempt++) {
-      const raw = await this.callWithRetry({ stage, system, user, schema }, inputChars, attempt);
+      const raw = await this.callWithRetry(
+        { stage, system, user, schema, ...(options.fixtureKey !== undefined ? { fixtureKey: options.fixtureKey } : {}) },
+        inputChars,
+        attempt,
+      );
       this.rawOutputs.push({ stage, attempt, text: redact(raw.text) });
       if (raw.stopReason === "refusal") {
         throw new LlmOutputError(`The model declined to complete stage "${stage}" (stop_reason=refusal).`);
@@ -644,6 +666,19 @@ export class LlmSession {
         `Estimated spend ~$${this.costUsd.toFixed(4)} exceeded LLM_MAX_COST_USD=$${this.config.maxCostUsd}; stopping.`,
       );
     }
+  }
+
+  /**
+   * Read-only view of the cumulative allowance for display. Enforcement stays in `checkLimits`, which runs before
+   * every provider request; this never grants or resets anything.
+   */
+  allowance(): { calls_used: number; max_calls: number; estimated_cost_usd: number | null; max_cost_usd: number | null } {
+    return {
+      calls_used: this.calls,
+      max_calls: this.config.maxCallsPerRun,
+      estimated_cost_usd: this.config.pricing && this.usageReported ? Number(this.costUsd.toFixed(6)) : null,
+      max_cost_usd: this.config.maxCostUsd,
+    };
   }
 
   usageSummary(): UsageSummary {

@@ -1,0 +1,131 @@
+{
+  "candidate": {
+    "id": "concept-1",
+    "title": "Postgres Job Queue with Retries and Dead-Letter Handling",
+    "summary": "A small TypeScript service that queues jobs in PostgreSQL, processes them with one worker, retries failures with backoff and moves repeated failures to a dead-letter state.",
+    "why_recommended": "Your Task Management API (self-reported) already covers CRUD, JWT auth and relational models. This core adds what job-001 and job-002 ask for but your profile does not yet show: automated tests, TypeScript in a backend service and failure handling for asynchronous work, which matches your interest in distributed systems. It is deliberately smaller than your full 32 hours so setbacks do not sink it.",
+    "targeted_gap_ids": [
+      "gap-1",
+      "gap-4",
+      "gap-5"
+    ],
+    "supporting_job_ids": [
+      "job-001",
+      "job-002"
+    ],
+    "matched_interests": [
+      "Backend systems",
+      "Distributed systems"
+    ],
+    "technologies": [
+      "TypeScript",
+      "Node.js",
+      "PostgreSQL",
+      "Docker Compose",
+      "Vitest"
+    ],
+    "estimated_hours": 21,
+    "difficulty": "intermediate",
+    "core_features": [
+      "POST /jobs endpoint that stores jobs in PostgreSQL and rejects duplicate idempotency keys",
+      "Single worker that claims pending jobs with SELECT ... FOR UPDATE SKIP LOCKED",
+      "Retry with exponential backoff, then a dead_letter status after the maximum number of attempts",
+      "Integration tests for success, retry, dead-letter and duplicate-submission paths",
+      "README with a job state diagram and a short demo script"
+    ],
+    "scope_boundaries": [
+      "One worker process; no multi-process contention testing",
+      "No stale-job reaper or crash recovery",
+      "No metrics endpoint, dashboard or authentication",
+      "No external broker (RabbitMQ/Kafka) and no cloud deployment"
+    ],
+    "stretch_features": [
+      "Stale-job reaper that re-queues jobs stuck in the active state",
+      "Metrics endpoint with job counts by status",
+      "Priority scheduling for urgent jobs",
+      "Dead-letter replay endpoint"
+    ],
+    "stretch_estimated_hours": 9,
+    "milestones": [
+      {
+        "id": "M1",
+        "title": "Project setup, schema and idempotent enqueue",
+        "description": "TypeScript project with a Docker Compose PostgreSQL, jobs table migration with a unique idempotency_key, POST /jobs and an integration test for duplicate submissions.",
+        "estimated_hours": 6,
+        "work_types": [
+          "setup",
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M2",
+        "title": "Worker claim loop",
+        "description": "Worker polls with FOR UPDATE SKIP LOCKED, runs a pluggable handler and marks jobs completed; integration test for the success path.",
+        "estimated_hours": 5,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M3",
+        "title": "Retries and dead-letter",
+        "description": "Exponential backoff with a maximum attempt count and a dead_letter status; tests for the retry and dead-letter transitions.",
+        "estimated_hours": 5,
+        "work_types": [
+          "implementation",
+          "testing"
+        ]
+      },
+      {
+        "id": "M4",
+        "title": "README, demo script and final test pass",
+        "description": "README with the state diagram and design decisions, an npm run demo script that enqueues a few succeeding and failing jobs, and a full test run.",
+        "estimated_hours": 5,
+        "work_types": [
+          "documentation",
+          "demo",
+          "testing"
+        ]
+      }
+    ],
+    "first_task": {
+      "title": "Write the jobs table migration with a unique idempotency_key and apply it to a local PostgreSQL container",
+      "milestone_id": "M1",
+      "estimated_hours": 1.5,
+      "done_when": "`npm run migrate` succeeds and `\\d jobs` in psql shows the jobs table with a unique index on idempotency_key",
+      "prerequisites": [
+        "Docker installed and running",
+        "Node.js 20 or newer"
+      ]
+    },
+    "portfolio_deliverables": [
+      {
+        "deliverable": "Repository whose test suite covers the success, retry, dead-letter and duplicate-submission paths",
+        "how_to_verify": "Reviewer runs `docker compose up -d` and `npm test`; each of the four paths has a passing test."
+      },
+      {
+        "deliverable": "README with the job state diagram and a demo",
+        "how_to_verify": "Reviewer runs `npm run demo` and sees jobs reach completed and dead_letter in the jobs table."
+      }
+    ],
+    "tradeoffs": [
+      "PostgreSQL as the queue shows the pattern without a broker but limits throughput",
+      "A single worker keeps the core small; real contention between workers is not demonstrated"
+    ],
+    "overlap_with_existing_project": {
+      "project_name": null,
+      "additional_scope": null
+    },
+    "requires_paid_services": false,
+    "proposed_scores": {
+      "job_relevance": 5,
+      "personalization": 5,
+      "feasibility": 4,
+      "technical_depth": 5,
+      "actionability": 4
+    },
+    "score_rationale": "Exercises testing, TypeScript and failure handling named in both jobs; core fits well inside the budget."
+  }
+}

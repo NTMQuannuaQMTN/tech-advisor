@@ -2,7 +2,7 @@
 export function describeRunProgress(log, busy) {
   const lines = Array.isArray(log) ? log : [];
   const last = lines.at(-1) || '';
-  const stages = { 'analyze-jobs':'Reviewing the target job', 'analyze-profile':'Comparing your experience with the target role', 'generate-candidates':'Preparing project plans' };
+  const stages = { 'analyze-jobs':'Reviewing the target job', 'analyze-profile':'Comparing your experience with the target role', 'analyze-profile-compact':'Comparing your experience with the target role', 'generate-candidates':'Preparing project plans', 'generate-concepts':'Sketching a shortlist of project ideas', 'generate-plan':'Planning your selected project' };
   const stage = [...lines].reverse().map(line=>line.match(/stage=([a-z-]+)/)?.[1]).find(Boolean);
   const label = stages[stage] || 'Processing your request';
   if (/failed:/.test(last)) return 'Generation failed. ' + last.slice(last.indexOf('failed:') + 7).trim();

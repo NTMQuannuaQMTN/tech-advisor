@@ -33,10 +33,10 @@ export type CandidateEvaluation =
   | { accepted: true; recommendation: Omit<Recommendation, "rank"> }
   | { accepted: false; rejected: RejectedCandidate };
 
-const LEVEL: Record<SkillLevel, number> = { beginner: 0, intermediate: 1, advanced: 2 };
-const BUDGET_KEYWORDS = /\b(budget|cost|free|cheap|paid|money|afford)/i;
+export const LEVEL: Record<SkillLevel, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+export const BUDGET_KEYWORDS = /\b(budget|cost|free|cheap|paid|money|afford)/i;
 /** Minimum length of `additional_scope` for an extension of an existing project to count as meaningful. */
-const MIN_ADDITIONAL_SCOPE_CHARS = 40;
+export const MIN_ADDITIONAL_SCOPE_CHARS = 40;
 
 export function candidateText(c: LlmCandidate): string {
   return [

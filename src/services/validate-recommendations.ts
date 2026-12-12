@@ -39,8 +39,28 @@ export function validateStructuredReport(input: unknown, ctx: ValidationContext)
   if (!parsed.success) return formatZodIssues(parsed.error).map((i) => `schema: ${i}`);
   const report = parsed.data;
   const issues = commonChecks(report, ctx);
-  if (report.schema_version === "2") issues.push(...planChecks(report, ctx));
-  else issues.push(...legacyBudgetChecks(report, ctx));
+  if (report.schema_version === "2") {
+    issues.push(...planChecks(report, ctx));
+    if (report.selection) issues.push(...selectionChecks(report));
+  } else issues.push(...legacyBudgetChecks(report, ctx));
+  return issues;
+}
+
+/**
+ * A report produced for one user-selected concept holds at most that concept's plan. It must not look like a
+ * ranked list of fully evaluated alternatives.
+ */
+function selectionChecks(report: StructuredReport): string[] {
+  const issues: string[] = [];
+  const sel = report.selection!;
+  if (report.recommendations.length > 1) {
+    issues.push(`selection: a report for one selected concept must hold at most one plan (found ${report.recommendations.length})`);
+  }
+  for (const rec of report.recommendations) {
+    if (rec.candidate_id !== sel.concept_id) {
+      issues.push(`selection: plan "${rec.title}" (${rec.candidate_id}) is not the selected concept ${sel.concept_id}`);
+    }
+  }
   return issues;
 }
 

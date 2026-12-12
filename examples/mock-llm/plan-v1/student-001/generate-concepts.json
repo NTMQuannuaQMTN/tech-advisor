@@ -1,0 +1,177 @@
+{
+  "concepts": [
+    {
+      "id": "concept-1",
+      "title": "Postgres Job Queue with Retries and Dead-Letter Handling",
+      "description": "A small TypeScript service that queues jobs in PostgreSQL and processes them with one worker. Failed jobs are retried with backoff and repeated failures move to a dead-letter state.",
+      "outcome": "A tested job queue you can demo end to end, with a written explanation of its failure handling.",
+      "targeted_gap_ids": [
+        "gap-1",
+        "gap-4",
+        "gap-5"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "Docker Compose",
+        "Vitest"
+      ],
+      "difficulty": "intermediate",
+      "extends_existing_project": {
+        "project_name": null,
+        "additional_scope": null
+      },
+      "requires_paid_services": false,
+      "fit": "Builds on the PostgreSQL work in your Task Management API and adds the automated tests and TypeScript that job-001 and job-002 ask for, in an area you list as an interest.",
+      "key_tradeoff": "One worker keeps it finishable but does not exercise multi-worker contention.",
+      "key_uncertainty": "How comfortable you are with SQL row locking is not clear from your profile."
+    },
+    {
+      "id": "concept-2",
+      "title": "Read-Through Cache Layer with Load Testing",
+      "description": "A catalog API backed by PostgreSQL with a Redis read-through cache and explicit invalidation. A small load test compares response times with and without the cache.",
+      "outcome": "A cache you can explain with before/after measurements from your own load test.",
+      "targeted_gap_ids": [
+        "gap-2",
+        "gap-1"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL",
+        "Redis",
+        "k6"
+      ],
+      "difficulty": "intermediate",
+      "extends_existing_project": {
+        "project_name": null,
+        "additional_scope": null
+      },
+      "requires_paid_services": false,
+      "fit": "Targets the caching and Redis requirements in both jobs, with tests around invalidation.",
+      "key_tradeoff": "Measurements on a laptop show relative effects only, not production numbers.",
+      "key_uncertainty": "Redis is new to you according to your profile, so setup time is uncertain."
+    },
+    {
+      "id": "concept-3",
+      "title": "Test Suite, Docker and CI Pipeline for the Task Management API",
+      "description": "Migrate your existing Task Management API to TypeScript and add automated tests. Containerize it and run the tests in a CI pipeline on every push.",
+      "outcome": "Your existing API with a passing test suite, a Docker image and a green CI run.",
+      "targeted_gap_ids": [
+        "gap-1",
+        "gap-3",
+        "gap-4"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "Express",
+        "PostgreSQL",
+        "Docker",
+        "GitHub Actions"
+      ],
+      "difficulty": "beginner",
+      "extends_existing_project": {
+        "project_name": "Task Management API",
+        "additional_scope": "Adds a TypeScript migration, an automated test suite, containerization and a CI pipeline, none of which the current project description includes."
+      },
+      "requires_paid_services": false,
+      "fit": "Strengthens a project you already have with the testing, Docker and CI work job-002 lists.",
+      "key_tradeoff": "Less new product functionality than a fresh project.",
+      "key_uncertainty": "The size of the existing codebase, which affects migration effort, is unknown."
+    },
+    {
+      "id": "concept-4",
+      "title": "Distributed Key-Value Store with Raft Consensus",
+      "description": "A replicated key-value store that elects a leader and replicates writes with the Raft protocol.",
+      "outcome": "A small cluster that keeps serving reads and writes when one node stops.",
+      "targeted_gap_ids": [
+        "gap-5"
+      ],
+      "supporting_job_ids": [
+        "job-001"
+      ],
+      "technologies": [
+        "Go",
+        "gRPC"
+      ],
+      "difficulty": "advanced",
+      "extends_existing_project": {
+        "project_name": null,
+        "additional_scope": null
+      },
+      "requires_paid_services": false,
+      "fit": "Speaks directly to your interest in distributed systems.",
+      "key_tradeoff": "Very ambitious for the available time.",
+      "key_uncertainty": "Whether a consensus protocol can be implemented and tested within the available time is doubtful."
+    },
+    {
+      "id": "concept-5",
+      "title": "Kubernetes Deployment Pipeline",
+      "description": "Deploy a small service to a local Kubernetes cluster with health checks and rolling updates.",
+      "outcome": "A service you can roll forward and back on a local cluster.",
+      "targeted_gap_ids": [
+        "gap-6"
+      ],
+      "supporting_job_ids": [
+        "job-002"
+      ],
+      "technologies": [
+        "Kubernetes",
+        "kind",
+        "Docker"
+      ],
+      "difficulty": "intermediate",
+      "extends_existing_project": {
+        "project_name": null,
+        "additional_scope": null
+      },
+      "requires_paid_services": false,
+      "fit": "Infrastructure practice for service deployment.",
+      "key_tradeoff": "Infrastructure-heavy with little application code.",
+      "key_uncertainty": "Which deployment practices the target teams use is not stated in the job descriptions."
+    },
+    {
+      "id": "concept-6",
+      "title": "Postgres Job Queue with Retries",
+      "description": "A simpler job queue in PostgreSQL with retries but no dead-letter handling.",
+      "outcome": "A tested queue with retry behaviour.",
+      "targeted_gap_ids": [
+        "gap-5",
+        "gap-1"
+      ],
+      "supporting_job_ids": [
+        "job-001",
+        "job-002"
+      ],
+      "technologies": [
+        "TypeScript",
+        "PostgreSQL",
+        "Vitest"
+      ],
+      "difficulty": "intermediate",
+      "extends_existing_project": {
+        "project_name": null,
+        "additional_scope": null
+      },
+      "requires_paid_services": false,
+      "fit": "A smaller variant of the job-queue idea.",
+      "key_tradeoff": "Overlaps heavily with the first concept.",
+      "key_uncertainty": "Whether retries alone show enough failure handling for the target roles is unclear."
+    }
+  ],
+  "notes": "FIXTURE (shortlist-v1): hand-written mock concepts for offline demos and tests. Not real model output."
+}
