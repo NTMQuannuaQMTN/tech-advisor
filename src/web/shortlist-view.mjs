@@ -80,6 +80,7 @@ export function renderShortlist(shortlist, options = {}) {
     html +=
       '<div class="card"><h3>No project ideas this time</h3><p>No idea could be linked to a skill gap in the supplied job descriptions. Review your target role and job description before trying again.</p></div>';
   }
+  if (concepts.length > 0) html += '<div class="concept-grid">';
   for (const [i, c] of concepts.entries()) {
     const selectable = c.selectable === true;
     html +=
@@ -144,8 +145,9 @@ export function renderShortlist(shortlist, options = {}) {
     }
     html += "</article>";
   }
+  if (concepts.length > 0) html += "</div>";
   const line = allowanceLine(options.allowance, options.mode);
-  if (line) html += '<p class="help">' + escapeHtml(line) + "</p>";
+  if (line) html += '<p class="help shortlist-allowance">' + escapeHtml(line) + "</p>";
   return html;
 }
 

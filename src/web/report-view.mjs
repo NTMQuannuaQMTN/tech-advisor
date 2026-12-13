@@ -307,3 +307,137 @@ export function renderEvidence(report, rec, options = {}) {
   if (ev.otherJobRequirements > 0) html += help(EVIDENCE_OTHER_JOBS);
   return html + ev.areas.map((a) => renderArea(a, options.jobLabels)).join("") + "</details>";
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Profile summary ("What you bring" / "Skills to develop"), rendered from the report's structured
+ * capabilities and gaps. Internal ids ("req-3", "gap-7") are removed from what the reader sees, job ids
+ * become job titles, and the self-reported caveat is stated once instead of on every line. Reports
+ * without structured data fall back to their stored summary strings, with ids removed.
+ * ---------------------------------------------------------------------------------------- */
+
+export const PROFILE_STRENGTHS_NOTE =
+  "From the projects described in your résumé. These are your own descriptions, not independently verified.";
+export const PROFILE_GAPS_NOTE = "Skills the job descriptions ask for that your résumé doesn’t yet show, most important first.";
+
+/** Short badges for gap classifications (the full wording is GAP_CLASSIFICATION_LABELS). */
+export const GAP_BADGES = {
+  not_evidenced: "Not in your résumé",
+  claimed_only: "Listed as a skill only",
+  partially_demonstrated: "Partly shown",
+  unknown: "Unclear",
+};
+const PRIORITY_HEADINGS = { high: "High priority", medium: "Medium priority", low: "Low priority" };
+const PRIORITY_ORDER = ["high", "medium", "low"];
+const ID_GROUP = /\s*\(\s*(?:req|gap)-\d+(?:\s*[,;/&]\s*(?:and\s+)?(?:req|gap)-\d+)*\s*\)/gi;
+const LEADING_GAP_ID = /^\s*gap-\d+\s*:\s*/i;
+
+/** Removes internal requirement/gap ids from display text and replaces job ids with job titles. */
+export function readableText(text, jobLabels) {
+  let out = String(text ?? "").replace(LEADING_GAP_ID, "").replace(ID_GROUP, "");
+  if (jobLabels && typeof jobLabels === "object") {
+    const ids = Object.keys(jobLabels).filter((id) => isText(id) && isText(jobLabels[id]));
+    ids.sort((a, b) => b.length - a.length);
+    for (const id of ids) out = out.split(id).join(jobLabels[id]);
+  }
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+function strengthsOf(report) {
+  const caps = asArray(report?.capabilities).filter(
+    (c) => c && typeof c === "object" && c.status === "demonstrated_from_user_description" && isText(c.name),
+  );
+  return caps.map((c) => {
+    const projects = [];
+    for (const e of asArray(c.profile_evidence))
+      if (e && e.source === "project" && isText(e.source_name) && !projects.includes(e.source_name)) projects.push(e.source_name);
+    return { name: c.name, projects };
+  });
+}
+
+function gapsOf(report) {
+  return asArray(report?.gaps)
+    .filter((g) => g && typeof g === "object" && isText(g.capability))
+    .map((g) => ({
+      name: g.capability,
+      classification: isText(g.classification) ? g.classification : null,
+      priority: PRIORITY_ORDER.includes(g.priority) ? g.priority : null,
+      confidence: isText(g.confidence) ? g.confidence : null,
+      jobIds: asArray(g.relevant_job_ids).filter(isText),
+      why: isText(g.why_it_matters) ? g.why_it_matters : null,
+    }));
+}
+
+function plainList(items, jobLabels) {
+  const texts = asArray(items).filter(isText).map((t) => readableText(t, jobLabels)).filter(isText);
+  return texts.length ? "<ul>" + texts.map((t) => "<li>" + escapeHtml(t) + "</li>").join("") + "</ul>" : "<p class=\"help\">None recorded.</p>";
+}
+
+function jobTitle(jobId, jobLabels) {
+  return jobLabels && Object.hasOwn(jobLabels, jobId) && isText(jobLabels[jobId]) ? jobLabels[jobId] : jobId;
+}
+
+export function renderStrengths(report, options = {}) {
+  const strengths = strengthsOf(report);
+  if (strengths.length === 0) return plainList(report?.profile_summary?.strengths, options.jobLabels);
+  return (
+    '<p class="help">' +
+    escapeHtml(PROFILE_STRENGTHS_NOTE) +
+    '</p><ul class="profile-list">' +
+    strengths
+      .map(
+        (s) =>
+          '<li><span class="profile-name">' +
+          escapeHtml(readableText(s.name, options.jobLabels)) +
+          "</span>" +
+          (s.projects.length
+            ? '<span class="profile-meta">Shown in: ' + s.projects.map(escapeHtml).join(" · ") + "</span>"
+            : "") +
+          "</li>",
+      )
+      .join("") +
+    "</ul>"
+  );
+}
+
+export function renderGaps(report, options = {}) {
+  const gaps = gapsOf(report);
+  if (gaps.length === 0) return plainList(report?.profile_summary?.potential_gaps, options.jobLabels);
+  const groups = [...PRIORITY_ORDER, null]
+    .map((p) => ({ priority: p, items: gaps.filter((g) => g.priority === p) }))
+    .filter((grp) => grp.items.length > 0);
+  // "Asked for in" only distinguishes anything when the gaps span more than one job description.
+  const showJobs = new Set(gaps.flatMap((g) => g.jobIds)).size > 1;
+  const sentence = (t) => (/[.!?…)"”’]$/.test(t) ? t : t + ".");
+  let html = '<p class="help">' + escapeHtml(PROFILE_GAPS_NOTE) + "</p>";
+  for (const grp of groups) {
+    html +=
+      '<h5 class="profile-group">' +
+      escapeHtml(grp.priority ? PRIORITY_HEADINGS[grp.priority] : "Other") +
+      '</h5><ul class="profile-list">';
+    for (const g of grp.items) {
+      const badge = own(GAP_BADGES, g.classification);
+      const jobs = [...new Set(g.jobIds.map((id) => jobTitle(id, options.jobLabels)))];
+      const meta = [];
+      if (showJobs && jobs.length) meta.push("Asked for in: " + jobs.join(" · "));
+      if (g.confidence) meta.push(g.confidence + " confidence");
+      html +=
+        '<li><span class="profile-name">' +
+        escapeHtml(readableText(g.name, options.jobLabels)) +
+        "</span>" +
+        (badge
+          ? ' <span class="profile-badge profile-badge-' + escapeHtml(g.classification) + '">' + escapeHtml(badge) + "</span>"
+          : "") +
+        (meta.length ? '<span class="profile-meta">' + escapeHtml(meta.join(" · ")) + "</span>" : "") +
+        (g.why && isText(readableText(g.why, options.jobLabels))
+          ? '<span class="profile-why">' + escapeHtml(sentence(readableText(g.why, options.jobLabels))) + "</span>"
+          : "") +
+        "</li>";
+    }
+    html += "</ul>";
+  }
+  return html;
+}
+
+export function renderUncertainties(report, options = {}) {
+  return plainList(report?.profile_summary?.uncertainties, options.jobLabels);
+}

@@ -19,7 +19,9 @@ import { buildCandidatePrompt, runStructuredPipeline } from "../src/services/rec
 import {
   PROVISIONAL_LIMITATION,
   SHORTLIST_ORDERING_NOTE,
+  SELECTED_PLAN_SCOPE_RULES,
   SelectionError,
+  buildSelectedPlanPrompt,
   planSelectedConcept,
   runShortlist,
   screenConcepts,
@@ -29,6 +31,7 @@ import { LlmLimitError } from "../src/utils/errors.ts";
 import { renderStructuredMarkdown } from "../src/utils/markdown.ts";
 import { containsExcerpt } from "../src/utils/text.ts";
 import { estimateExperienceBand, totalHourBudget } from "../src/schemas/profile.ts";
+import { MAX_CORE_FEATURES, MIN_HOURS_PER_CORE_FEATURE } from "../src/services/rules.ts";
 import { baseJobs, mockResponse, parsedProfile } from "./helpers.ts";
 
 const MOCK_DIR = "examples/mock-llm/plan-v1/student-001";
@@ -376,6 +379,11 @@ describe("selected concept → one full plan", () => {
     ["incorrect milestone totals", (c) => ({ ...c, estimated_hours: c.estimated_hours - 6 }), /milestone/],
     ["missing first task", (c) => ({ ...c, first_task: null }), /first task|no usable core plan/],
     [
+      "more core features than the limit",
+      (c) => ({ ...c, core_features: Array.from({ length: MAX_CORE_FEATURES + 1 }, (_, i) => `Feature ${i + 1}`) }),
+      /unrealistic scope: \d+ core features \(max \d+\)/,
+    ],
+    [
       "stretch work required by the core",
       (c) => ({ ...c, portfolio_deliverables: [...c.portfolio_deliverables, { deliverable: `Working ${c.stretch_features[0]}`, how_to_verify: "Demo it" }] }),
       /stretch/,
@@ -417,6 +425,18 @@ describe("selected concept → one full plan", () => {
     const outcome = await planSelectedConcept(s, context, { workflowId: "w", shortlist, conceptId: "concept-1" }, { mode: "mock" });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.reasons).toEqual(["the generated plan does not address any of the selected concept's targeted gaps"]);
+  });
+
+  it("tells the model the scope limits the existing checks enforce, without changing the legacy prompt", async () => {
+    const { shortlist, context } = await shortlistRun();
+    const concept = shortlist.concepts.find((c) => c.concept_id === "concept-1")!;
+    const { system } = buildSelectedPlanPrompt(context, concept);
+    expect(system).toContain(SELECTED_PLAN_SCOPE_RULES);
+    expect(SELECTED_PLAN_SCOPE_RULES).toContain(`at most ${MAX_CORE_FEATURES} entries`);
+    expect(SELECTED_PLAN_SCOPE_RULES).toContain(`at least ${MIN_HOURS_PER_CORE_FEATURE} core hours per core feature`);
+    expect(buildCandidatePrompt(parsedProfile(), [], { capabilities: [], gaps: [], existing_project_themes: [], uncertainties: [], warnings: [] } as never).system).not.toContain(
+      SELECTED_PLAN_SCOPE_RULES,
+    );
   });
 
   it("keeps the plan tied to the selected concept id", async () => {

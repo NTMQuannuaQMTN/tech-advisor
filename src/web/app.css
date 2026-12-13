@@ -480,6 +480,93 @@ textarea::placeholder {
   top: 24px;
   min-width: 0;
 }
+/* "Strengths, gaps & limitations": one row per capability or gap, with quiet metadata underneath. */
+.profile-summary h4 {
+  margin: 22px 0 4px;
+}
+.profile-summary h4:first-of-type {
+  margin-top: 16px;
+}
+.profile-group {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--green);
+  margin: 16px 0 6px;
+}
+.profile-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.profile-list li {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.profile-list li:first-child {
+  border-top: 0;
+}
+.profile-name {
+  font-weight: 600;
+}
+.profile-badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: 1px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.profile-badge-partially_demonstrated {
+  background: #eef4e6;
+  color: var(--green);
+}
+.profile-badge-claimed_only {
+  background: #fbf7e9;
+  color: #735d24;
+}
+.profile-meta,
+.profile-why {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.profile-why {
+  color: inherit;
+  opacity: 0.85;
+}
+/* With a result on screen, the form and the result are stacked at full width and the page scrolls as one. */
+.workspace.has-result {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace.has-result .output-column {
+  position: static;
+}
+.concept-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.concept-grid .concept {
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+}
+.concept-grid .concept-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.concept-grid .concept-facts dd {
+  margin-bottom: 8px;
+}
+.concept-grid .plan-concept,
+.concept-grid .concept-blocked-note {
+  margin-top: auto;
+}
 .empty-result {
   border: 1px solid #e0e6d7;
   background: #f0f3e8;
@@ -1202,7 +1289,8 @@ footer > a:last-child {
   .output-status,
   .result-actions,
   .result-actions-help,
-  .plan-concept {
+  .plan-concept,
+  .shortlist-allowance {
     display: none !important;
   }
   main,
@@ -1216,6 +1304,19 @@ footer > a:last-child {
   }
   .print-only {
     display: block;
+  }
+  .concept-grid {
+    display: block;
+  }
+  .concept-grid .concept {
+    margin-top: 16px;
+  }
+  .concept-grid .concept-facts {
+    grid-template-columns: minmax(120px, 0.35fr) 1fr;
+    gap: 6px 14px;
+  }
+  .concept-grid .concept-facts dd {
+    margin-bottom: 0;
   }
   .print-meta {
     font-size: 9pt;
@@ -1231,7 +1332,8 @@ footer > a:last-child {
   h2,
   h3,
   h4,
-  summary {
+  summary,
+  .concept .eyebrow {
     break-after: avoid;
   }
   li,
@@ -1239,7 +1341,10 @@ footer > a:last-child {
   blockquote,
   .metrics,
   .first-task,
-  .evidence-notice {
+  .evidence-notice,
+  .concept-outcome,
+  .concept-facts > dd,
+  .concept-advisory {
     break-inside: avoid;
   }
   summary {

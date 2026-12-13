@@ -41,7 +41,14 @@ import {
   gapLabel,
   roleAlignmentWarnings,
 } from "./recommend.ts";
-import { DUPLICATE_SIMILARITY, findHiringProbabilityClaims, findUnsupportedSkillClaims, isNearDuplicateTitle } from "./rules.ts";
+import {
+  DUPLICATE_SIMILARITY,
+  MAX_CORE_FEATURES,
+  MIN_HOURS_PER_CORE_FEATURE,
+  findHiringProbabilityClaims,
+  findUnsupportedSkillClaims,
+  isNearDuplicateTitle,
+} from "./rules.ts";
 import { validateStructuredReport } from "./validate-recommendations.ts";
 
 export const GENERATE_CONCEPTS_STAGE = "generate-concepts";
@@ -75,7 +82,7 @@ const CONCEPTS_SYSTEM = `You propose portfolio project CONCEPTS for a developer,
 Propose 5-7 DISTINCT concepts. Each concept must:
 1. Target one or more of the supplied gap ids ("gap-N"); cite only job ids that those gaps are linked to.
 2. Match the developer's interests where possible.
-3. Be sized so that, once planned, its core fits the stated time and constraints (e.g. budget: prefer local or free-tier infrastructure; set requires_paid_services honestly). Do not state hours.
+3. Be sized so that, once planned, its core fits the stated time and constraints (e.g. budget: prefer local or free-tier infrastructure; set requires_paid_services honestly) with at most ${MAX_CORE_FEATURES} core features. Do not state hours.
 4. Demonstrate concrete engineering capabilities (e.g. testing, failure handling, data modeling, observability) on a realistic problem, not a superficial demo.
 5. Not duplicate an existing project. If a concept deliberately extends one, name it in extends_existing_project and describe the substantial additional scope; otherwise set both fields to null.
 6. Be implementable by one developer.
@@ -305,6 +312,12 @@ export async function runShortlist(
  * Selected concept → one full plan
  * ---------------------------------------------------------------------------------------- */
 
+// States limits the existing evaluator already enforces (rules.ts), so the single selected plan is not rejected for a
+// limit the model was never told about. Only the selected-plan prompt carries this; the legacy prompts are unchanged.
+export const SELECTED_PLAN_SCOPE_RULES = `Scope limits checked by code (a plan that breaks one is rejected and not shown):
+- core_features has at most ${MAX_CORE_FEATURES} entries. Describe each at the level you would demo it, not one entry per endpoint, file or test. If the core still needs more, narrow the core and move the rest to stretch_features; do not hide scope by merging unrelated work into one entry.
+- Plan at least ${MIN_HOURS_PER_CORE_FEATURE} core hours per core feature. If the features do not fit the planning target, remove features rather than lowering estimates.`;
+
 const PLAN_SYSTEM = `You turn ONE project concept, selected by the developer from a provisional shortlist, into a complete ready-to-start plan, as part of a career project-planning tool.
 
 Develop the selected concept only. Keep its idea, intended outcome, targeted gaps, supporting jobs and likely technologies unless a change is needed to meet the requirements below; if you change something material, say so in tradeoffs. Return exactly one candidate, whose id is the selected concept's id.
@@ -315,6 +328,8 @@ ${CANDIDATE_REQUIREMENTS}
 ${DIFFICULTY_RULE}
 
 ${PLANNING_CONTRACT_RULES}
+
+${SELECTED_PLAN_SCOPE_RULES}
 
 ${CANDIDATE_WRITING_RULES}
 

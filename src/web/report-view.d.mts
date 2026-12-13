@@ -54,3 +54,11 @@ export function resolveEvidence(
   rec: unknown,
 ): ResolvedEvidence;
 export function renderEvidence(report: unknown, rec: unknown, options?: { jobLabels?: Record<string, string> }): string;
+
+export const PROFILE_STRENGTHS_NOTE: string;
+export const PROFILE_GAPS_NOTE: string;
+export const GAP_BADGES: Readonly<Record<string, string>>;
+export function readableText(text: unknown, jobLabels?: Record<string, string>): string;
+export function renderStrengths(report: unknown, options?: { jobLabels?: Record<string, string> }): string;
+export function renderGaps(report: unknown, options?: { jobLabels?: Record<string, string> }): string;
+export function renderUncertainties(report: unknown, options?: { jobLabels?: Record<string, string> }): string;

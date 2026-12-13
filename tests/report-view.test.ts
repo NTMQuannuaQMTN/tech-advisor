@@ -18,7 +18,12 @@ import {
   escapeHtml,
   renderDeliverables,
   renderEvidence,
+  renderGaps,
+  renderStrengths,
+  renderUncertainties,
+  readableText,
   resolveEvidence,
+  PROFILE_STRENGTHS_NOTE,
 } from "../src/web/report-view.mjs";
 import { baseJobs, parsedProfile } from "./helpers.ts";
 
@@ -666,5 +671,110 @@ describe("unavailable and partial evidence states", () => {
     expect(html).not.toContain("GAP-NOTE-UNSCOPED"); // gap-level notes cannot be scoped
     for (const q of html.matchAll(/<blockquote>(.*?)<\/blockquote>/g)) expect(q[1]).not.toMatch(/NOTE/);
     expect(renderEvidence(r, r.recommendations[1])).not.toContain("GAP-NOTE-UNSCOPED");
+  });
+});
+
+describe("profile summary (what you bring, skills to develop)", () => {
+  const jobLabels = { "job-001": "Quant Developer Intern", "job-002": "Data Engineer Intern" };
+  const summaryReport = () => ({
+    capabilities: [
+      {
+        name: "Python programming (req-1)",
+        status: "demonstrated_from_user_description",
+        requirement_ids: ["req-1"],
+        profile_evidence: [
+          { source: "skill", source_name: "Python", excerpt: "Python" },
+          { source: "project", source_name: "Board Game Bot", excerpt: "x" },
+          { source: "project", source_name: "Score Predictor", excerpt: "y" },
+          { source: "project", source_name: "Board Game Bot", excerpt: "z" },
+        ],
+      },
+      { name: "Docker", status: "claimed_only", requirement_ids: ["req-5"], profile_evidence: [] },
+    ],
+    gaps: [
+      { id: "gap-1", capability: "C++", classification: "not_evidenced", priority: "high", confidence: "high", relevant_job_ids: ["job-001"], why_it_matters: "job-001 asks for C++ (req-7)." },
+      { id: "gap-4", capability: "Backtesting (req-10)", classification: "partially_demonstrated", priority: "high", confidence: "medium", relevant_job_ids: ["job-001", "job-002"], why_it_matters: "Both roles test strategies on history." },
+      { id: "gap-12", capability: "Command-line tools", classification: "not_evidenced", priority: "low", confidence: "medium", relevant_job_ids: ["job-002"], why_it_matters: "" },
+      { id: "gap-7", capability: "Data validation", classification: "not_evidenced", priority: "medium", confidence: "high", relevant_job_ids: [], why_it_matters: "Inputs must be checked." },
+      { id: "gap-14", capability: "Git", classification: "claimed_only", priority: "low", confidence: "low", relevant_job_ids: ["job-002"], why_it_matters: "Teams use version control." },
+    ],
+    profile_summary: {
+      strengths: ["Python programming (req-1) (described in user-provided projects: Board Game Bot; not independently verified)"],
+      potential_gaps: ["gap-1: C++ (not evidenced; priority high; confidence high)"],
+      uncertainties: ["Depth of SQL use (req-4) is unclear for job-002."],
+    },
+  });
+
+  it("lists strengths by name with their projects, stating the self-reported caveat once and no internal ids", () => {
+    const html = renderStrengths(summaryReport(), { jobLabels });
+    expect(html).toContain("Python programming</span>");
+    expect(html).toContain("Shown in: Board Game Bot · Score Predictor</span>");
+    expect(html.split("not independently verified").length - 1).toBe(1);
+    expect(html).toContain(escapeHtml(PROFILE_STRENGTHS_NOTE));
+    expect(html).not.toContain("Docker"); // claimed-only skills are not strengths
+    expect(html).not.toMatch(/req-\d|gap-\d/);
+  });
+
+  it("groups skills to develop by priority with readable status, jobs, confidence and reason", () => {
+    const html = renderGaps(summaryReport(), { jobLabels });
+    const order = ["High priority", "C++", "Backtesting", "Medium priority", "Data validation", "Low priority", "Command-line tools", "Git"].map((t) =>
+      html.indexOf(t),
+    );
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain("Not in your résumé");
+    expect(html).toContain("Partly shown");
+    expect(html).toContain("Listed as a skill only");
+    expect(html).toContain("Asked for in: Quant Developer Intern · Data Engineer Intern · medium confidence");
+    expect(html).toContain("Quant Developer Intern asks for C++.");
+    expect(html).not.toMatch(/req-\d|gap-\d|job-00\d/);
+    expect(html).not.toMatch(/not_evidenced<|partially_demonstrated</);
+    expect(html).toContain("Inputs must be checked.");
+    expect(html).toContain("Teams use version control.");
+  });
+
+  it("omits the per-row job line when every gap comes from the same single job description", () => {
+    const one = summaryReport();
+    for (const g of one.gaps) g.relevant_job_ids = ["job-001"];
+    const html = renderGaps(one, { jobLabels });
+    expect(html).not.toContain("Asked for in");
+    expect(html).toContain("high confidence");
+  });
+
+  it("falls back to the stored strings, without ids, for reports that lack structured data", () => {
+    const { profile_summary } = summaryReport();
+    const older = { profile_summary };
+    expect(renderStrengths(older)).toContain("Python programming (described in user-provided projects: Board Game Bot; not independently verified)");
+    expect(renderGaps(older)).toContain("<li>C++ (not evidenced; priority high; confidence high)</li>");
+    expect(renderUncertainties(older, { jobLabels })).toContain("<li>Depth of SQL use is unclear for Data Engineer Intern.</li>");
+    expect(renderStrengths({})).toContain("None recorded.");
+    expect(renderGaps({ gaps: "nope", profile_summary: null })).toContain("None recorded.");
+  });
+
+  it("escapes every report-derived string and does not mutate the report", () => {
+    const evil = summaryReport();
+    evil.capabilities[0]!.name = "<img src=x onerror=alert(1)>";
+    evil.capabilities[0]!.profile_evidence[1]!.source_name = "<script>p</script>";
+    evil.gaps[0]!.capability = "<b>C++</b>";
+    evil.gaps[0]!.why_it_matters = '" onclick="x';
+    (evil.gaps[0] as Record<string, unknown>).classification = "<i>";
+    (evil.gaps[0] as Record<string, unknown>).confidence = "<u>high</u>";
+    const frozen = structuredClone(evil);
+    const deepFreeze = (o: unknown): unknown => {
+      if (o && typeof o === "object") {
+        Object.freeze(o);
+        for (const v of Object.values(o)) deepFreeze(v);
+      }
+      return o;
+    };
+    deepFreeze(frozen);
+    const html = renderStrengths(frozen, { jobLabels: { "job-001": "<em>Role</em>" } }) + renderGaps(frozen, { jobLabels: { "job-001": "<em>Role</em>" } });
+    expect(html).not.toMatch(/<img|<script|<b>|<i>|<u>|<em>|" onclick=/);
+    expect(frozen).toEqual(evil);
+  });
+
+  it("readableText removes id groups and leading gap ids but keeps other parentheses", () => {
+    expect(readableText("gap-3: Probability (req-6, req-8) (notable)")).toBe("Probability (notable)");
+    expect(readableText("SQL (req-4)")).toBe("SQL");
   });
 });

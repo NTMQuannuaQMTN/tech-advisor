@@ -8,7 +8,7 @@ import {
   MAX_PROJECT_DESCRIPTION_CHARS,
   projectTextSize,
 } from "/intake.mjs";
-import { renderDeliverables, renderEvidence } from "/report-view.mjs";
+import { renderDeliverables, renderEvidence, renderGaps, renderStrengths, renderUncertainties } from "/report-view.mjs";
 import { renderShortlist, renderPlanFailure, STALE_SHORTLIST } from "/shortlist-view.mjs";
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -26,6 +26,8 @@ const state = {
   // Current shortlist workflow. Authoritative context (inputs, analysis, limits) stays on the server;
   // this only holds what is needed to display it and to name it in a selection request.
   workflow: null,
+  // Suggested PDF file name for what is on screen now (a plan or a shortlist); null when there is nothing to print.
+  printName: null,
 };
 const esc = (s) =>
   String(s ?? "").replace(
@@ -345,17 +347,17 @@ function download(name, text, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// Printing (the "Save as PDF" button or Cmd/Ctrl+P) shows only the report. Collapsed
+// Printing (the "Save as PDF" button or Cmd/Ctrl+P) shows only the plan or shortlist. Collapsed
 // sections are opened so the PDF is complete, then restored afterwards. The page title
 // becomes the browser's suggested PDF file name.
 const printState = { active: false, opened: [], title: "" };
 window.addEventListener("beforeprint", () => {
-  if (!state.report || printState.active) return;
+  if (!state.printName || printState.active) return;
   printState.active = true;
   printState.opened = [...$("output").querySelectorAll("details:not([open])")];
   for (const d of printState.opened) d.open = true;
   printState.title = document.title;
-  document.title = state.sample ? "sample-project-plan" : "my-project-plan";
+  document.title = state.printName;
 });
 window.addEventListener("afterprint", () => {
   if (!printState.active) return;
@@ -381,10 +383,9 @@ function renderResult(result, sample, view = {}) {
   state.report = r;
   state.markdown = result.markdown;
   state.sample = sample;
+  state.printName = sample ? "sample-project-plan" : "my-project-plan";
   let html =
-    '<p class="print-only print-meta">Tech Advisor · ' +
-    esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) +
-    "</p>" +
+    printMeta() +
     '<div class="report-top"><p class="eyebrow">' +
     (selected
       ? sample
@@ -516,12 +517,12 @@ function renderResult(result, sample, view = {}) {
     html += "</article>";
   }
   html +=
-    '<details class="card"><summary>Strengths, gaps & limitations</summary><h4>What you bring</h4>' +
-    list(r.profile_summary.strengths) +
+    '<details class="card profile-summary"><summary>Strengths, gaps & limitations</summary><h4>What you bring</h4>' +
+    renderStrengths(r, { jobLabels: state.jobLabels }) +
     "<h4>Skills to develop</h4>" +
-    list(r.profile_summary.potential_gaps) +
+    renderGaps(r, { jobLabels: state.jobLabels }) +
     "<h4>What remains uncertain</h4>" +
-    list(r.profile_summary.uncertainties) +
+    renderUncertainties(r, { jobLabels: state.jobLabels }) +
     "<h4>Limitations</h4>" +
     list(r.limitations) +
     "</details>";
@@ -535,7 +536,9 @@ function renderResult(result, sample, view = {}) {
     (view.backToShortlist
       ? '<button type="button" id="backToShortlist" class="secondary">← Back to the shortlist</button>'
       : "") +
-    '<button type="button" id="downloadPdf" class="secondary">Save as PDF ↓</button><button type="button" id="downloadPlan" class="secondary">Download Markdown ↓</button><button type="button" id="downloadJson" class="secondary">Download JSON ↓</button></div><p class="help result-actions-help">PDF opens your browser’s print dialog. Choose “Save as PDF” as the destination.</p><p class="help">' +
+    '<button type="button" id="downloadPdf" class="secondary">Save as PDF ↓</button><button type="button" id="downloadPlan" class="secondary">Download Markdown ↓</button><button type="button" id="downloadJson" class="secondary">Download JSON ↓</button></div>' +
+    PDF_HELP +
+    '<p class="help">' +
     (sample
       ? "Sample output · no AI calls"
       : offline
@@ -560,12 +563,35 @@ function renderResult(result, sample, view = {}) {
       "application/json",
     ),
   );
+  showResultLayout();
   $("output").focus({ preventScroll: true });
-  if (window.innerWidth <= 680)
+  revealOutput();
+}
+function printMeta(suffix = "") {
+  return (
+    '<p class="print-only print-meta">Tech Advisor · ' +
+    esc(new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })) +
+    esc(suffix) +
+    "</p>"
+  );
+}
+const PDF_HELP =
+  '<p class="help result-actions-help">PDF opens your browser’s print dialog. Choose “Save as PDF” as the destination.</p>';
+// Once there is a result (or one is on its way), the form and the result each take the full width, stacked,
+// so the page scrolls as one column instead of a sticky result column trapping the scroll.
+function showResultLayout() {
+  document.querySelector(".workspace")?.classList.add("has-result");
+}
+// Bring the top of the result into view if it is off screen (the result sits below the full-width form).
+function revealOutput() {
+  const top = $("output").getBoundingClientRect().top;
+  if (top < 0 || top > window.innerHeight * 0.6)
     $("output").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function startProgress(eyebrow, heading, text) {
   const start = Date.now();
+  state.printName = null;
+  showResultLayout();
   $("output").innerHTML =
     '<div class="loading-result"><p class="eyebrow">' +
     esc(eyebrow) +
@@ -574,6 +600,7 @@ function startProgress(eyebrow, heading, text) {
     "</h2><p>" +
     esc(text) +
     '</p><div class="progress-line"></div><p id="elapsed">Starting…</p><div id="liveProgress" class="live-progress"></div></div>';
+  revealOutput();
   state.clock = setInterval(() => {
     if ($("elapsed"))
       $("elapsed").textContent =
@@ -599,18 +626,28 @@ function showShortlist(options = {}) {
   state.report = null;
   state.markdown = null;
   state.sample = w.sample;
-  $("output").innerHTML = renderShortlist(w.shortlist, {
+  state.printName = w.sample ? "sample-project-shortlist" : "my-project-shortlist";
+  $("output").innerHTML =
+    printMeta(" · Provisional shortlist") +
+    renderShortlist(w.shortlist, {
     sample: w.sample,
     offline: !w.sample && w.mode === "mock",
     stale: w.stale,
     allowance: w.allowance,
     mode: w.mode,
     plannedConceptIds: Object.keys(w.planned),
-  });
+    }) +
+    '<div class="result-actions"><button type="button" id="downloadPdf" class="secondary">Save as PDF ↓</button></div>' +
+    PDF_HELP;
+  $("downloadPdf").addEventListener("click", () => window.print());
   for (const b of $("output").querySelectorAll(".plan-concept"))
     b.addEventListener("click", () => void selectConcept(b.dataset.conceptId));
   syncButtons();
-  if (options.focus !== false) $("output").focus({ preventScroll: true });
+  showResultLayout();
+  if (options.focus !== false) {
+    $("output").focus({ preventScroll: true });
+    revealOutput();
+  }
 }
 // Step 1: a provisional shortlist of ideas (job analysis, compact profile analysis, concepts).
 async function run(body, sample) {
