@@ -62,7 +62,7 @@ function requirements() {
 /** Mechanical conversion of the original analysis shape into the compact shape (no information added). */
 function toCompact(v1: ProfileAnalysisLlm): ProfileAnalysisCompactLlm {
   const quotes: ProfileAnalysisCompactLlm["quotes"] = [];
-  const idFor = (ev: { source: "skill" | "project"; source_name: string; excerpt: string }) => {
+  const idFor = (ev: { source: "skill" | "project" | "employment"; source_name: string; excerpt: string }) => {
     const found = quotes.find((q) => q.source === ev.source && q.source_name === ev.source_name && q.text === ev.excerpt);
     if (found) return found.id;
     const id = `q${quotes.length + 1}`;
@@ -182,7 +182,7 @@ describe("compact profile analysis (adapter)", () => {
       ],
       gaps: [
         { id: "gap-1", capability: "Testing", requirement_ids: ["req-3"], classification: "not_evidenced", quote_ids: ["q1", "q3"], why: "job-001 asks for tests.", confidence: "medium", priority: "high" },
-        { id: "gap-2", capability: "Unknown", requirement_ids: ["req-404"], classification: "unknown", quote_ids: [], why: "x", confidence: "low", priority: "low" },
+        { id: "gap-2", capability: "Container orchestration", requirement_ids: ["req-404"], classification: "unknown", quote_ids: [], why: "x", confidence: "low", priority: "low" },
       ],
       project_themes: [],
       uncertainties: [],

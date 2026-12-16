@@ -6,7 +6,10 @@ import {
   MAX_PROJECTS,
   MAX_SKILLS,
   MAX_PROJECT_DESCRIPTION_CHARS,
+  MAX_WORK_ENTRIES,
+  MAX_WORK_DESCRIPTION_CHARS,
   projectTextSize,
+  workTextSize,
 } from "/intake.mjs";
 import { renderDeliverables, renderEvidence, renderGaps, renderStrengths, renderUncertainties } from "/report-view.mjs";
 import { renderShortlist, renderPlanFailure, STALE_SHORTLIST } from "/shortlist-view.mjs";
@@ -109,6 +112,46 @@ function readProjects() {
     }),
   );
 }
+function readWork() {
+  return [...$("workEntries").querySelectorAll(".work-editor")].map((row) => {
+    const value = (field) => row.querySelector(`[data-field=${field}]`).value;
+    return {
+      employer: value("employer").trim() || null,
+      role: value("role").trim() || null,
+      period: value("period").trim() || null,
+      description: value("description"),
+    };
+  });
+}
+function updateWorkCounts() {
+  for (const row of $("workEntries").querySelectorAll(".work-editor"))
+    row.querySelector(".description-count").textContent =
+      row.querySelector("[data-field=description]").value.length.toLocaleString() + " / 10,000 characters";
+  const work = readWork();
+  $("workTotal").textContent = work.length
+    ? work.length + " entries · " + workTextSize(work).toLocaleString() + " / 40,000 characters combined"
+    : "";
+  syncButtons();
+}
+function addWork(work = { employer: "", role: "", period: "", description: "" }) {
+  if (readWork().length >= MAX_WORK_ENTRIES) {
+    error("formError", `Use at most ${MAX_WORK_ENTRIES} work experience entries.`);
+    return;
+  }
+  const n = ++rowCounter,
+    row = document.createElement("fieldset");
+  row.className = "project-editor work-editor";
+  row.innerHTML = `<legend>Work experience</legend><button type="button" class="remove-entry" aria-label="Remove work experience">Remove entry</button><div class="field-row"><div><label for="work-employer-${n}">Employer or organization</label><input id="work-employer-${n}" data-field="employer" maxlength="120" value="${esc(work.employer || "")}"></div><div><label for="work-role-${n}">Role</label><input id="work-role-${n}" data-field="role" maxlength="120" value="${esc(work.role || "")}"></div></div><label for="work-period-${n}">Dates (optional)</label><input id="work-period-${n}" data-field="period" maxlength="120" value="${esc(work.period || "")}" placeholder="e.g. Jan 2025 – Jun 2025"><label for="work-description-${n}">What you did (as written in your résumé)</label><textarea id="work-description-${n}" data-field="description" rows="6" required>${esc(work.description || "")}</textarea><p class="help description-count"></p><p class="help">Self-reported, not independently verified.</p>`;
+  row.querySelector("button").addEventListener("click", () => {
+    row.remove();
+    $("reviewed").checked = false;
+    markStale();
+    updateWorkCounts();
+  });
+  row.addEventListener("input", updateWorkCounts);
+  $("workEntries").append(row);
+  updateWorkCounts();
+}
 function updateProjectCounts() {
   for (const row of $("projectEntries").querySelectorAll(".project-editor"))
     row.querySelector(".description-count").textContent =
@@ -177,6 +220,11 @@ $("addProject").addEventListener("click", () => {
   $("reviewed").checked = false;
   markStale();
 });
+$("addWork").addEventListener("click", () => {
+  addWork();
+  $("reviewed").checked = false;
+  markStale();
+});
 $("level").addEventListener("change", () => {
   for (const select of $("skillEntries").querySelectorAll("select"))
     select.value = $("level").value;
@@ -189,26 +237,40 @@ function clearDraft() {
   $("level").value = "";
   $("skillEntries").replaceChildren();
   $("projectEntries").replaceChildren();
+  $("workEntries").replaceChildren();
   $("extractedText").textContent = "";
   $("extractedSection").hidden = true;
   error("fileError", "");
   updateProjectCounts();
+  updateWorkCounts();
 }
 function applyText(text, name) {
   const draft = draftResume(text);
   $("education").value = draft.education;
   for (const name of draft.skills) addSkill({ name, self_assessed_level: "" });
   for (const project of draft.projects) addProject(project);
+  for (const work of draft.experience) addWork(work);
   $("projectSection").open = true;
+  $("workSection").open = true;
   $("extractedText").textContent = text;
   $("extractedSection").hidden = false;
   $("fileStatus").textContent = name + " · text ready to review";
   $("draftNote").textContent =
-    `Suggested ${draft.skills.length} skill mentions and ${draft.projects.length} projects. ${draft.warnings.join(" ")} Add missing capabilities freely; suggestions are not verified.`;
+    `Suggested ${draft.skills.length} skill mentions, ${draft.projects.length} projects and ${draft.experience.length} work experience entries. ${draft.warnings.join(" ")} Add missing capabilities freely; suggestions are not verified.`;
   if (draft.skills.length > MAX_SKILLS || draft.projects.length > MAX_PROJECTS)
     error(
       "fileError",
       "More entries were detected than the form supports. Review the full extracted text and choose up to 50 skills and 20 projects.",
+    );
+  if (draft.experience.length > MAX_WORK_ENTRIES)
+    error(
+      "fileError",
+      `More work entries were detected than the form supports. Review the full extracted text and keep up to ${MAX_WORK_ENTRIES}.`,
+    );
+  if (draft.experience.some((w) => w.description.length > MAX_WORK_DESCRIPTION_CHARS))
+    error(
+      "fileError",
+      "An extracted work entry exceeds 10,000 characters. Review its boundaries or edit it before generating. The full text is preserved.",
     );
   if (
     draft.projects.some(
@@ -294,6 +356,7 @@ function syncButtons() {
     locked || !(state.config?.live_available || state.config?.offline_only);
   $("addSkill").disabled = locked || readSkills().length >= MAX_SKILLS;
   $("addProject").disabled = locked || readProjects().length >= MAX_PROJECTS;
+  $("addWork").disabled = locked || readWork().length >= MAX_WORK_ENTRIES;
   document
     .querySelectorAll(".sample-trigger")
     .forEach((b) => (b.disabled = locked || !state.examples));
@@ -789,6 +852,7 @@ function readForm() {
     f[id] = $(id).value;
   f.skillEntries = readSkills();
   f.projects = readProjects();
+  f.experience = readWork();
   f.reviewed = $("reviewed").checked;
   return f;
 }

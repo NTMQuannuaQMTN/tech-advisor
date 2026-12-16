@@ -9,7 +9,7 @@ import {
 import { ReportValidationError } from "../utils/errors.ts";
 import { significantTokens } from "../utils/text.ts";
 import { analyzeJobs } from "./analyze-jobs.ts";
-import { analyzeProfile, type ProfileAnalysisResult } from "./analyze-profile.ts";
+import { analyzeProfile, hasWorkExperience, workExperienceData, type ProfileAnalysisResult } from "./analyze-profile.ts";
 import { UNTRUSTED_DATA_RULES, untrustedBlock, type LlmSession } from "./llm.ts";
 import { PLAN_CONTRACT_VERSION, PLANNING_TARGET_FRACTION, formatHours, roundHours } from "./plan.ts";
 import { rankCandidates } from "./rank.ts";
@@ -95,6 +95,9 @@ export function candidatePromptData(
       technologies: p.technologies,
     })),
     existing_project_themes: analysis.projectThemes,
+    // Only when present, so prompts for profiles without work experience are unchanged. Kept apart from
+    // existing_projects: the duplicate-project rule applies to personal projects, as before.
+    ...(hasWorkExperience(profile) ? { work_experience: workExperienceData(profile) } : {}),
   };
   const gaps = analysis.gaps.map((g) => ({
     id: g.id,

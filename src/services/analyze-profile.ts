@@ -1,4 +1,4 @@
-import type { Profile } from "../schemas/profile.ts";
+import { workRef, type Profile, type WorkExperience } from "../schemas/profile.ts";
 import {
   ProfileAnalysisLlmSchema,
   type CapabilityReport,
@@ -6,10 +6,13 @@ import {
   type GapReport,
   type ProfileAnalysisLlm,
   type ProfileEvidence,
+  type ProfileEvidenceReport,
   type RequirementReport,
 } from "../schemas/recommendation.ts";
 import { containsExcerpt, unique } from "../utils/text.ts";
 import { UNTRUSTED_DATA_RULES, untrustedBlock, type LlmSession } from "./llm.ts";
+import { resolveEmploymentEvidence, withCapabilityFit } from "./work-evidence.ts";
+export { classifyWorkExcerpt, resolveWorkCitation, workDisplayLabel, workEntryFingerprint } from "./work-evidence.ts";
 
 export const ANALYZE_PROFILE_STAGE = "analyze-profile";
 
@@ -40,6 +43,38 @@ Part 4 - uncertainties: what the profile does not let you judge.
 ${UNTRUSTED_DATA_RULES}`;
 
 /**
+ * Extra instructions, added to a profile-analysis system prompt ONLY when the profile has work experience, so the
+ * prompts for profiles without it stay exactly as before.
+ */
+export const WORK_EXPERIENCE_RULES = `Work experience (this profile has work_experience entries):
+- Each entry (ref "work-1", "work-2", ...) is a USER-PROVIDED description of a job, internship or organizational role. It is separate from personal projects and is not verified employment or ability.
+- It can support "demonstrated_from_user_description" exactly like a project passage. Cite it with source "employment", source_name = the entry's ref (e.g. "work-2"), and a passage copied VERBATIM from its employer, role or description.
+- Keep the distinctions the text makes. Work described as ongoing, planned or intended ("currently", "will", "planning to") is not completed work. Work done within or with a team ("collaborating", "as part of a team", "contributed to") is team participation, not sole ownership, unless the text says the developer did it alone.
+- Do not raise a skill level or infer competence the text does not describe. A skill that is not mentioned is "not_evidenced" or "unknown"; never treat the absence of a mention as proof that the developer lacks it.`;
+
+export function hasWorkExperience(profile: Profile): profile is Profile & { work_experience: WorkExperience[] } {
+  return (profile.work_experience?.length ?? 0) > 0;
+}
+
+/** Appends WORK_EXPERIENCE_RULES to a system prompt when (and only when) the profile has work experience. */
+export function withWorkExperienceRules(system: string, profile: Profile): string {
+  return hasWorkExperience(profile) ? `${system}
+
+${WORK_EXPERIENCE_RULES}` : system;
+}
+
+/** Work entries as sent to the model: complete text with a stable ref, kept apart from projects. */
+export function workExperienceData(profile: Profile) {
+  return (profile.work_experience ?? []).map((w, i) => ({
+    ref: workRef(i),
+    employer: w.employer,
+    role: w.role,
+    period: w.period,
+    description: w.description,
+  }));
+}
+
+/**
  * The profile and requirement data sent to the profile-analysis stage. Shared by the original and the compact
  * prompt so both receive exactly the same (complete, untruncated) profile.
  */
@@ -54,6 +89,8 @@ export function profileAnalysisData(profile: Profile, requirements: RequirementR
       technologies: p.technologies,
       evidence: p.evidence,
     })),
+    // Present only when the profile has work experience (older profiles produce exactly the same data as before).
+    ...(hasWorkExperience(profile) ? { work_experience: workExperienceData(profile) } : {}),
     interests: profile.interests,
   };
   const reqData = requirements.map((r) => ({
@@ -72,7 +109,7 @@ export function buildProfileAnalysisPrompt(
 ): { system: string; user: string } {
   const { profileData, reqData } = profileAnalysisData(profile, requirements);
   return {
-    system: SYSTEM,
+    system: withWorkExperienceRules(SYSTEM, profile),
     user: [
       "Requirements extracted from the target job descriptions:",
       untrustedBlock("requirements", reqData),
@@ -96,16 +133,43 @@ function projectText(p: Profile["existing_projects"][number]): string {
   return [p.name, p.description, p.technologies.join(", "), ...p.evidence].join("\n");
 }
 
-/** True when the cited excerpt really appears in the named skill or project of the profile. */
-export function verifyProfileEvidence(ev: ProfileEvidence, profile: Profile): boolean {
+export type EvidenceResolution = { ok: true; evidence: ProfileEvidenceReport; warning: string | null } | { ok: false; warning: string | null };
+
+/**
+ * Verifies one cited excerpt against the named skill, project or work entry of the profile and returns the evidence as
+ * stored. Skill and project evidence is returned unchanged. Employment evidence must name exactly one entry (see
+ * resolveEmploymentEvidence) and is stored with its entry ref, fingerprint, display label, source passage and qualifier.
+ */
+export function resolveProfileEvidence(ev: ProfileEvidence, profile: Profile): EvidenceResolution {
+  if (ev.source === "employment") return resolveEmploymentEvidence(ev, profile);
   const name = ev.source_name.trim().toLowerCase();
+  let found: boolean;
   if (ev.source === "skill") {
     const skill = profile.skills.find((s) => s.name.toLowerCase() === name);
-    return !!skill && containsExcerpt(`${skill.name} ${skill.self_assessed_level}`, ev.excerpt);
+    found = !!skill && containsExcerpt(`${skill.name} ${skill.self_assessed_level}`, ev.excerpt);
+  } else {
+    const project = profile.existing_projects.find((p) => p.name.toLowerCase() === name);
+    found = !!project && containsExcerpt(projectText(project), ev.excerpt);
   }
-  const project = profile.existing_projects.find((p) => p.name.toLowerCase() === name);
-  return !!project && containsExcerpt(projectText(project), ev.excerpt);
+  return found ? { ok: true, evidence: ev, warning: null } : { ok: false, warning: null };
 }
+
+/** True when the cited excerpt really appears in the named skill, project or (uniquely named) work entry of the profile. */
+export function verifyProfileEvidence(ev: ProfileEvidence, profile: Profile): boolean {
+  return resolveProfileEvidence(ev, profile).ok;
+}
+
+/** Résumé-described experience: a project passage, or a work passage describing performed (not planned) work. */
+export function isDescribedExperience(e: ProfileEvidenceReport): boolean {
+  return (
+    e.source === "project" ||
+    (e.source === "employment" && (e.qualifier === undefined || e.qualifier === "performed") && e.shows_capability !== false)
+  );
+}
+const isQualifiedWork = (e: ProfileEvidenceReport) =>
+  e.source === "employment" && ((e.qualifier !== undefined && e.qualifier !== "performed") || e.shows_capability === false);
+/** How evidence names its source for people: the display label for work entries, else the skill or project name. */
+export const evidenceLabel = (e: ProfileEvidenceReport) => (e.source === "employment" ? (e.source_label ?? e.source_name) : e.source_name);
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 const CONFIDENCE_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -130,20 +194,39 @@ export function postProcessProfileAnalysis(
     if (unknownReqs.length > 0) {
       warnings.push(`Capability "${cap.name}": ignored unknown requirement id(s) ${unknownReqs.join(", ")}.`);
     }
-    const evidence = cap.profile_evidence.filter((ev) => verifyProfileEvidence(ev, profile));
+    const resolved = cap.profile_evidence.map((ev) => resolveProfileEvidence(ev, profile));
+    for (const r of resolved) if (r.warning) warnings.push(`Capability "${cap.name}": ${r.warning}`);
+    // A performed work passage counts for this capability only if it reports doing what the capability names.
+    const evidence = resolved.flatMap((r) => (r.ok ? [withCapabilityFit(r.evidence, cap.name)] : []));
     if (evidence.length < cap.profile_evidence.length) {
       warnings.push(`Capability "${cap.name}": removed profile evidence not found in the profile.`);
     }
-    const hasProject = evidence.some((e) => e.source === "project");
+    // A described project or a described, performed work passage count as résumé-described (still not verified)
+    // experience. Planned or uncertain work passages are kept, with their limitation, but establish neither.
+    const hasProject = evidence.some(isDescribedExperience);
+    const qualifiedOnly = !hasProject && evidence.some(isQualifiedWork);
     const hasSkill = evidence.some((e) => e.source === "skill");
     let status: CapabilityStatus = cap.status;
     if (status === "demonstrated_from_user_description" && !hasProject) {
-      status = hasSkill ? "claimed_only" : "not_evidenced";
+      // Planned work is not evidence that the developer lacks the skill: "unknown", never "not_evidenced".
+      status = hasSkill ? "claimed_only" : qualifiedOnly ? "unknown" : "not_evidenced";
     } else if (status === "claimed_only" && !hasSkill && !hasProject) {
-      status = "not_evidenced";
+      status = qualifiedOnly ? "unknown" : "not_evidenced";
     }
     if (status !== cap.status) {
-      warnings.push(`Capability "${cap.name}": status downgraded from ${cap.status} to ${status} (no supporting excerpt).`);
+      const q = qualifiedOnly ? evidence.filter(isQualifiedWork) : [];
+      const notShown = q.filter((e) => e.shows_capability === false && (e.qualifier ?? "performed") === "performed");
+      warnings.push(
+        q.length && notShown.length === q.length
+          ? `Capability "${cap.name}": its work evidence does not show this capability being carried out (${notShown
+              .map((e) => `${e.work_ref ?? e.source_name}: “${e.excerpt}”`)
+              .join("; ")}), so it does not establish demonstrated experience; status downgraded from ${cap.status} to ${status}.`
+          : q.length
+          ? `Capability "${cap.name}": its work evidence describes ${q.some((e) => e.qualifier === "planned") ? "planned or intended work" : "work whose completion is uncertain"} (${q
+              .map((e) => `${e.work_ref ?? e.source_name}: “${e.passage ?? e.excerpt}”`)
+              .join("; ")}), not completed work, so it does not establish demonstrated experience; status downgraded from ${cap.status} to ${status}.`
+          : `Capability "${cap.name}": status downgraded from ${cap.status} to ${status} (no supporting excerpt).`,
+      );
     }
     return {
       name: cap.name,
@@ -194,7 +277,13 @@ export function postProcessProfileAnalysis(
     .filter((c) => c.status === "demonstrated_from_user_description")
     .map((c) => {
       const projects = unique(c.profile_evidence.filter((e) => e.source === "project").map((e) => e.source_name));
-      return `${c.name} (described in user-provided project${projects.length > 1 ? "s" : ""}: ${projects.join(", ")}; not independently verified)`;
+      // Only performed work passages are listed: planned or uncertain ones never present as demonstrated experience.
+      const work = unique(c.profile_evidence.filter((e) => e.source === "employment" && isDescribedExperience(e)).map(evidenceLabel));
+      const where = [
+        ...(projects.length ? [`user-provided project${projects.length > 1 ? "s" : ""}: ${projects.join(", ")}`] : []),
+        ...(work.length ? [`user-provided work experience: ${work.join(", ")}`] : []),
+      ];
+      return `${c.name} (described in ${where.join("; ")}; not independently verified)`;
     });
 
   // Every existing project must have themes so candidate generation can avoid duplicates.

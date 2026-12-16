@@ -24,7 +24,7 @@ import { ProfileSchema } from "../schemas/profile.ts";
 import { DEFAULT_SOCLAAS_BASE_URL, loadLlmConfig, redact, type LlmConfig } from "../services/llm.ts";
 import { SelectionError, selectableConcept } from "../services/shortlist.ts";
 import { WorkflowStore, type Workflow } from "../services/workflow.ts";
-import { AppError, InputError, LlmLimitError } from "../utils/errors.ts";
+import { AppError, InputError, LlmLimitError, ProfileAnalysisError } from "../utils/errors.ts";
 import { parseWithSchema, prepareOutputDir } from "../utils/files.ts";
 
 export interface ModelInfo {
@@ -357,6 +357,8 @@ export function createWebServer(options: WebServerOptions = {}): http.Server {
       };
     } catch (err) {
       logSink.lines.push(`${timeOf()} [shortlist] failed: ${errorMessage(err)}`);
+      // Unusable analysis: nothing was built on it. A distinct, recoverable error the page can show as is.
+      if (err instanceof ProfileAnalysisError) throw new HttpError(502, redact(err.message, env), "analysis_invalid");
       throw err;
     }
   }

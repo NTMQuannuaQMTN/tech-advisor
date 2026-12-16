@@ -84,12 +84,43 @@ export type JobAnalysisLlm = z.infer<typeof JobAnalysisLlmSchema>;
 // Stage B + C
 const ProfileEvidenceSchema = z
   .object({
-    source: z.enum(["skill", "project"]),
-    source_name: z.string().describe("Exact skill name or project name from the profile."),
-    excerpt: z.string().describe("Verbatim text copied from the profile (skill name, or project description/evidence)."),
+    source: z.enum(["skill", "project", "employment"]),
+    source_name: z.string().describe('Exact skill name or project name from the profile; for employment, the work entry ref ("work-1", ...).'),
+    excerpt: z.string().describe("Verbatim text copied from the profile (skill name, project description/evidence, or work experience text)."),
   })
   .strict();
 export type ProfileEvidence = z.infer<typeof ProfileEvidenceSchema>;
+
+/**
+ * Processed (stored) profile evidence. Skill and project evidence is exactly ProfileEvidence. Employment evidence also
+ * records which work entry it came from and how the source passage qualifies it; all of these are optional so
+ * reports written before they existed still validate (their limitation is stated when they are rendered).
+ * - source_name: the citation identity, the entry ref ("work-2") within the submitted profile snapshot.
+ * - work_ref / work_entry_sha256: that entry's ref and a fingerprint of the entry as analysed, binding the citation to
+ *   the workflow's profile snapshot (reordering or editing entries changes the profile hash and the fingerprints).
+ * - source_label: display wording only ("Developer at Example Labs (Jan 2024 – Jun 2024)").
+ * - passage: the enclosing sentence of the résumé text the excerpt came from (null when it cannot be told apart).
+ * - qualifier: "performed" (completed or ongoing), "planned" (future-only or intended), or "uncertain". Only
+ *   "performed" employment evidence can support a demonstrated status. qualifier_note explains why.
+ * - shows_capability: false when a performed passage does not report doing what the capability names (completed
+ *   "deployment training" cited for "Kubernetes deployment"); capability_note explains why. Absent means it does.
+ */
+export const ProfileEvidenceReportSchema = z
+  .object({
+    source: z.enum(["skill", "project", "employment"]),
+    source_name: z.string(),
+    excerpt: z.string(),
+    work_ref: z.string().optional(),
+    work_entry_sha256: z.string().optional(),
+    source_label: z.string().optional(),
+    passage: z.string().nullable().optional(),
+    qualifier: z.enum(["performed", "planned", "uncertain"]).optional(),
+    qualifier_note: z.string().nullable().optional(),
+    shows_capability: z.literal(false).optional(),
+    capability_note: z.string().optional(),
+  })
+  .strict();
+export type ProfileEvidenceReport = z.infer<typeof ProfileEvidenceReportSchema>;
 
 export const LlmCapabilitySchema = z
   .object({
@@ -258,7 +289,7 @@ export const CapabilityReportSchema = z
     name: z.string(),
     requirement_ids: z.array(z.string()),
     status: CapabilityStatusSchema,
-    profile_evidence: z.array(ProfileEvidenceSchema),
+    profile_evidence: z.array(ProfileEvidenceReportSchema),
     note: z.string().nullable(),
   })
   .strict();

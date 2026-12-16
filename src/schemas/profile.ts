@@ -1,6 +1,20 @@
 import { z } from "zod";
-import { MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_TEXT_CHARS, projectTextSize } from "../shared/input-limits.mjs";
-export { MAX_PROJECT_DESCRIPTION_CHARS, MAX_PROJECT_TEXT_CHARS } from "../shared/input-limits.mjs";
+import {
+  MAX_PROJECT_DESCRIPTION_CHARS,
+  MAX_PROJECT_TEXT_CHARS,
+  MAX_WORK_DESCRIPTION_CHARS,
+  MAX_WORK_ENTRIES,
+  MAX_WORK_TEXT_CHARS,
+  projectTextSize,
+  workTextSize,
+} from "../shared/input-limits.mjs";
+export {
+  MAX_PROJECT_DESCRIPTION_CHARS,
+  MAX_PROJECT_TEXT_CHARS,
+  MAX_WORK_DESCRIPTION_CHARS,
+  MAX_WORK_ENTRIES,
+  MAX_WORK_TEXT_CHARS,
+} from "../shared/input-limits.mjs";
 
 /**
  * Developer profile input.
@@ -41,6 +55,31 @@ export const ExistingProjectSchema = z
   })
   .strict();
 
+/**
+ * Work experience (employment, internships, organizational roles), kept separate from personal projects.
+ * `description` is the entry's text as written in the résumé (or entered by the user), never summarized or truncated.
+ * Like project descriptions, it is a USER-PROVIDED description, not verified employment or ability.
+ */
+export const WorkExperienceSchema = z
+  .object({
+    employer: ShortText.nullable(),
+    role: ShortText.nullable(),
+    period: ShortText.nullable(),
+    description: z.string().trim().min(1).max(MAX_WORK_DESCRIPTION_CHARS),
+  })
+  .strict()
+  .refine((w) => w.employer !== null || w.role !== null, { message: "a work experience entry needs an employer or a role" });
+export type WorkExperience = z.infer<typeof WorkExperienceSchema>;
+
+/** Stable reference used in prompts and evidence citations: "work-1", "work-2", ... (1-based, in profile order). */
+export function workRef(index: number): string {
+  return `work-${index + 1}`;
+}
+/** Human-readable label: "Role at Employer", or whichever of the two is present. */
+export function workLabel(w: Pick<WorkExperience, "employer" | "role">): string {
+  return w.role && w.employer ? `${w.role} at ${w.employer}` : (w.role ?? w.employer ?? "Work experience");
+}
+
 export const MAX_HOURS_PER_WEEK = 60;
 export const MAX_DURATION_WEEKS = 26;
 
@@ -53,6 +92,8 @@ export const ProfileSchema = z
     target_roles: z.array(ShortText).min(1, "at least one target role is required").max(5),
     skills: z.array(SkillSchema).max(50),
     existing_projects: z.array(ExistingProjectSchema).max(20),
+    /** Optional, so profiles saved before work experience existed stay valid. */
+    work_experience: z.array(WorkExperienceSchema).max(MAX_WORK_ENTRIES).optional(),
     interests: z.array(ShortText).max(20),
     available_hours_per_week: z
       .number()
@@ -69,6 +110,9 @@ export const ProfileSchema = z
   .superRefine((profile, ctx) => {
     if (projectTextSize(profile.existing_projects) > MAX_PROJECT_TEXT_CHARS) {
       ctx.addIssue({ code: "custom", path: ["existing_projects"], message: `Combined project text must be at most ${MAX_PROJECT_TEXT_CHARS} characters; no content was truncated.` });
+    }
+    if (profile.work_experience && workTextSize(profile.work_experience) > MAX_WORK_TEXT_CHARS) {
+      ctx.addIssue({ code: "custom", path: ["work_experience"], message: `Combined work experience text must be at most ${MAX_WORK_TEXT_CHARS} characters; no content was truncated.` });
     }
     const seen = new Set<string>();
     for (const role of profile.target_roles) {

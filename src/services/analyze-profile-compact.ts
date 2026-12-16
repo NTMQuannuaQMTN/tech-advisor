@@ -11,13 +11,16 @@
  * reported and ignored, and every quote still goes through the original verification (it must appear verbatim in
  * the named skill or project). Unsupported statuses are downgraded by the unchanged `postProcessProfileAnalysis`.
  */
+import { capabilityLabelProblem } from "../schemas/analysis-labels.ts";
 import type { Profile } from "../schemas/profile.ts";
-import type { ProfileAnalysisLlm, ProfileEvidence, RequirementReport } from "../schemas/recommendation.ts";
+import { LlmOutputError, ProfileAnalysisError } from "../utils/errors.ts";
+import type { ProfileAnalysisLlm, ProfileEvidence, ProfileEvidenceReport, RequirementReport } from "../schemas/recommendation.ts";
 import { ProfileAnalysisCompactLlmSchema, type ProfileAnalysisCompactLlm } from "../schemas/shortlist.ts";
 import {
   postProcessProfileAnalysis,
   profileAnalysisData,
-  verifyProfileEvidence,
+  resolveProfileEvidence,
+  withWorkExperienceRules,
   type ProfileAnalysisResult,
 } from "./analyze-profile.ts";
 import { UNTRUSTED_DATA_RULES, untrustedBlock, type LlmSession } from "./llm.ts";
@@ -64,7 +67,7 @@ export function buildCompactProfileAnalysisPrompt(
 ): { system: string; user: string } {
   const { profileData, reqData } = profileAnalysisData(profile, requirements);
   return {
-    system: SYSTEM,
+    system: withWorkExperienceRules(SYSTEM, profile),
     user: [
       "Requirements extracted from the target job descriptions:",
       untrustedBlock("requirements", reqData),
@@ -75,9 +78,34 @@ export function buildCompactProfileAnalysisPrompt(
   };
 }
 
-/** How a verified profile quote is listed in a gap's `existing_profile_evidence`: source plus the verbatim text. */
-export function formatProfileQuote(ev: ProfileEvidence): string {
-  return `${ev.source === "project" ? "Project" : "Skill"} “${ev.source_name}”: “${ev.excerpt}”`;
+/**
+ * How a verified profile quote is listed in a gap's `existing_profile_evidence`: source plus the verbatim text. Work
+ * quotes name the entry by its display label and ref, and state when the passage describes planned or uncertain work.
+ */
+export function formatProfileQuote(ev: ProfileEvidenceReport): string {
+  if (ev.source !== "employment") return `${ev.source === "project" ? "Project" : "Skill"} “${ev.source_name}”: “${ev.excerpt}”`;
+  const label = ev.source_label ?? ev.source_name;
+  const qualifier =
+    ev.qualifier === "planned"
+      ? " (the résumé describes this as planned or intended work, not completed work)"
+      : ev.qualifier === "uncertain"
+        ? " (whether this work was done is unclear from the résumé text)"
+        : "";
+  return `Work experience “${label}”${ev.work_ref ? ` [${ev.work_ref}]` : ""}: “${ev.excerpt}”${qualifier}`;
+}
+
+/** Every capability or gap label that is empty or only an evidence-status token, as readable problems. */
+export function compactLabelProblems(compact: Pick<ProfileAnalysisCompactLlm, "capabilities" | "gaps">): string[] {
+  const problems: string[] = [];
+  compact.capabilities.forEach((c, i) => {
+    const p = capabilityLabelProblem(c.name);
+    if (p) problems.push(`capability ${i + 1} name ${p}`);
+  });
+  compact.gaps.forEach((g, i) => {
+    const p = capabilityLabelProblem(g.capability);
+    if (p) problems.push(`gap ${g.id || i + 1} capability ${p}`);
+  });
+  return problems;
 }
 
 /**
@@ -91,6 +119,10 @@ export function adaptCompactProfileAnalysis(
   profile: Profile,
   requirements: RequirementReport[],
 ): ProfileAnalysisResult {
+  // The schema already rejects these; checked again here so no caller (e.g. a replay of saved output) can bypass it.
+  // Labels are never invented from statuses or other fields: a malformed analysis stops here.
+  const labelProblems = compactLabelProblems(compact);
+  if (labelProblems.length > 0) throw new ProfileAnalysisError(labelProblems);
   const warnings: string[] = [];
   const quotes = new Map<string, ProfileEvidence>();
   for (const q of compact.quotes) {
@@ -140,8 +172,9 @@ export function adaptCompactProfileAnalysis(
   const gapQuoteIds = new Map<string, string[]>();
   for (const g of compact.gaps) if (!gapQuoteIds.has(g.id.trim())) gapQuoteIds.set(g.id.trim(), g.quote_ids);
   const gaps = processed.gaps.map((gap) => {
-    const resolved = resolve(`Gap ${gap.id}`, gapQuoteIds.get(gap.id) ?? []);
-    const verified = resolved.filter((ev) => verifyProfileEvidence(ev, profile));
+    const resolved = resolve(`Gap ${gap.id}`, gapQuoteIds.get(gap.id) ?? []).map((ev) => resolveProfileEvidence(ev, profile));
+    for (const r of resolved) if (r.warning) warnings.push(`Gap ${gap.id}: ${r.warning}`);
+    const verified = resolved.flatMap((r) => (r.ok ? [r.evidence] : []));
     if (verified.length < resolved.length) warnings.push(`Gap ${gap.id}: removed profile quote(s) not found in the profile.`);
     return { ...gap, existing_profile_evidence: verified.map(formatProfileQuote) };
   });
@@ -155,6 +188,13 @@ export async function analyzeProfileCompact(
   requirements: RequirementReport[],
 ): Promise<ProfileAnalysisResult> {
   const { system, user } = buildCompactProfileAnalysisPrompt(profile, requirements);
-  const llm = await session.generate(ANALYZE_PROFILE_COMPACT_STAGE, ProfileAnalysisCompactLlmSchema, system, user);
+  let llm: ProfileAnalysisCompactLlm;
+  try {
+    llm = await session.generate(ANALYZE_PROFILE_COMPACT_STAGE, ProfileAnalysisCompactLlmSchema, system, user);
+  } catch (err) {
+    // Malformed output after the session's existing bounded attempts (no extra retries are added here).
+    if (err instanceof LlmOutputError && /malformed/.test(err.message)) throw new ProfileAnalysisError(["the analysis did not match its contract"], err.message);
+    throw err;
+  }
   return adaptCompactProfileAnalysis(llm, profile, requirements);
 }

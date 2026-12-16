@@ -188,15 +188,31 @@ export function resolveEvidence(report, rec) {
       const excerpts = [];
       let excerptsShownAbove = false;
       for (const ev of asArray(cap.profile_evidence)) {
-        if (!ev || !isText(ev.excerpt) || (ev.source !== "project" && ev.source !== "skill")) continue;
-        const sourceName = isText(ev.source_name) ? ev.source_name : null;
-        const key = `${ev.source}\u0000${norm(sourceName ?? "")}\u0000${norm(ev.excerpt)}`;
+        if (!ev || !isText(ev.excerpt) || (ev.source !== "project" && ev.source !== "skill" && ev.source !== "employment")) continue;
+        const work = ev.source === "employment";
+        // Work evidence: shown by its display label; identified by its entry ref, so entries that read the same stay apart.
+        const sourceName = work && isText(ev.source_label) ? ev.source_label : isText(ev.source_name) ? ev.source_name : null;
+        const identity = work && isText(ev.work_ref) ? ev.work_ref : (sourceName ?? "");
+        const key = `${ev.source}\u0000${norm(identity)}\u0000${norm(ev.excerpt)}`;
         if (shownResumeExcerpts.has(key)) {
           excerptsShownAbove = true;
           continue;
         }
         shownResumeExcerpts.add(key);
-        excerpts.push({ source: ev.source, sourceName, text: ev.excerpt });
+        excerpts.push({
+          source: ev.source,
+          sourceName,
+          text: ev.excerpt,
+          ...(work
+            ? {
+                qualifier: ev.qualifier === "planned" || ev.qualifier === "uncertain" ? ev.qualifier : "performed",
+                // A performed passage about related work (training, a plan) does not show this capability.
+                notShown: ev.shows_capability === false,
+                // Reports written before entry refs existed cannot say which entry a label meant.
+                entryUnrecorded: !isText(ev.work_ref),
+              }
+            : {}),
+        });
       }
       area.capabilities.push({
         name,
@@ -230,6 +246,19 @@ function quote(text, source) {
   return "<figure><blockquote><p>“" + escapeHtml(text) + "”</p></blockquote><figcaption>" + escapeHtml(source) + "</figcaption></figure>";
 }
 
+function workCaption(e) {
+  const where = e.sourceName ? `your work experience “${e.sourceName}”` : "your work experience";
+  const caption =
+    e.qualifier === "planned"
+      ? `Your résumé describes this as planned or intended work in ${where}, not completed work`
+      : e.qualifier === "uncertain"
+        ? `Your résumé mentions this in ${where}; whether this work was done is unclear from the text`
+        : e.notShown
+          ? `Your résumé describes this in ${where}, but it reports related work, not this capability being carried out`
+          : `Your résumé describes this in ${where}`;
+  return e.entryUnrecorded ? `${caption} (this older report did not record which work entry)` : caption;
+}
+
 function renderArea(area, jobLabels) {
   let html = '<section class="evidence-area"><h5>' + escapeHtml(area.label) + "</h5>";
   html += "<h6>Relevant job context</h6><ul>";
@@ -253,7 +282,9 @@ function renderArea(area, jobLabels) {
               ? e.sourceName
                 ? `Your résumé describes this in the project “${e.sourceName}”`
                 : "Your résumé describes this in a project"
-              : "Listed among your skills",
+              : e.source === "employment"
+                ? workCaption(e)
+                : "Listed among your skills",
           ),
         )
         .join("");
@@ -316,7 +347,7 @@ export function renderEvidence(report, rec, options = {}) {
  * ---------------------------------------------------------------------------------------- */
 
 export const PROFILE_STRENGTHS_NOTE =
-  "From the projects described in your résumé. These are your own descriptions, not independently verified.";
+  "From the projects and work experience described in your résumé. These are your own descriptions, not independently verified.";
 export const PROFILE_GAPS_NOTE = "Skills the job descriptions ask for that your résumé doesn’t yet show, most important first.";
 
 /** Short badges for gap classifications (the full wording is GAP_CLASSIFICATION_LABELS). */
@@ -348,8 +379,16 @@ function strengthsOf(report) {
   );
   return caps.map((c) => {
     const projects = [];
-    for (const e of asArray(c.profile_evidence))
-      if (e && e.source === "project" && isText(e.source_name) && !projects.includes(e.source_name)) projects.push(e.source_name);
+    for (const e of asArray(c.profile_evidence)) {
+      if (!e || !isText(e.source_name)) continue;
+      // Work entries are labelled as such, so employment stays distinguishable from personal projects.
+      // Only performed work counts as a strength; planned or uncertain passages are shown with the evidence instead.
+      const performedWork =
+        e.source === "employment" && (e.qualifier === undefined || e.qualifier === "performed") && e.shows_capability !== false;
+      const where =
+        e.source === "project" ? e.source_name : performedWork ? `Work: ${isText(e.source_label) ? e.source_label : e.source_name}` : null;
+      if (where && !projects.includes(where)) projects.push(where);
+    }
     return { name: c.name, projects };
   });
 }

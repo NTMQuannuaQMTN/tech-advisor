@@ -11,6 +11,7 @@ import {
   RequirementReportSchema,
   RunModeSchema,
 } from "./recommendation.ts";
+import { capabilityLabelProblem } from "./analysis-labels.ts";
 
 /* ------------------------------------------------------------------------------------------
  * Compact profile analysis (internal LLM contract, stage "analyze-profile-compact").
@@ -25,9 +26,9 @@ import {
 export const CompactQuoteSchema = z
   .object({
     id: z.string().describe('Quote id: "q1", "q2", ...'),
-    source: z.enum(["skill", "project"]),
-    source_name: z.string().describe("Exact skill name or project name from the profile."),
-    text: z.string().describe("Copied VERBATIM from that skill name or project (name, description, technologies, evidence)."),
+    source: z.enum(["skill", "project", "employment"]),
+    source_name: z.string().describe('Exact skill name or project name from the profile; for employment, the work entry ref ("work-1", ...).'),
+    text: z.string().describe("Copied VERBATIM from that skill name, project (name, description, technologies, evidence) or work entry (employer, role, description)."),
   })
   .strict();
 export type CompactQuote = z.infer<typeof CompactQuoteSchema>;
@@ -67,7 +68,19 @@ export const ProfileAnalysisCompactLlmSchema = z
     project_themes: z.array(z.object({ project_name: z.string(), themes: z.array(z.string()) }).strict()),
     uncertainties: z.array(z.string()),
   })
-  .strict();
+  .strict()
+  // Labels must be names, not status tokens (statuses are validated in their own fields). A failure here is a schema
+  // mismatch, so it goes through the session's existing bounded parse attempts, then surfaces as an output error.
+  .superRefine((a, ctx) => {
+    a.capabilities.forEach((c, i) => {
+      const problem = capabilityLabelProblem(c.name);
+      if (problem) ctx.addIssue({ code: "custom", path: ["capabilities", i, "name"], message: `capability name ${problem}` });
+    });
+    a.gaps.forEach((g, i) => {
+      const problem = capabilityLabelProblem(g.capability);
+      if (problem) ctx.addIssue({ code: "custom", path: ["gaps", i, "capability"], message: `gap capability ${problem}` });
+    });
+  });
 export type ProfileAnalysisCompactLlm = z.infer<typeof ProfileAnalysisCompactLlmSchema>;
 
 /* ------------------------------------------------------------------------------------------

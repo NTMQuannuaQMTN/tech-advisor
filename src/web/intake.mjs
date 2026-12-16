@@ -3,14 +3,22 @@ import {
   MAX_SKILLS,
   MAX_PROJECT_DESCRIPTION_CHARS,
   MAX_PROJECT_TEXT_CHARS,
+  MAX_WORK_ENTRIES,
+  MAX_WORK_DESCRIPTION_CHARS,
+  MAX_WORK_TEXT_CHARS,
   projectTextSize,
+  workTextSize,
 } from "../shared/input-limits.mjs";
 export {
   MAX_PROJECTS,
   MAX_SKILLS,
   MAX_PROJECT_DESCRIPTION_CHARS,
   MAX_PROJECT_TEXT_CHARS,
+  MAX_WORK_ENTRIES,
+  MAX_WORK_DESCRIPTION_CHARS,
+  MAX_WORK_TEXT_CHARS,
   projectTextSize,
+  workTextSize,
 };
 // Local, deterministic suggestions only. Users review every field before generation.
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
@@ -69,7 +77,7 @@ const fold = (s) =>
 function sectionHeading(line) {
   const clean = fold(line.replace(/^#{1,6}\s*/, ""));
   const m = clean.match(
-    /^(technical skills|skills|technologies|ky nang|projects|selected projects|personal projects|academic projects|du an|education|hoc van|experience|work experience|employment|certifications|interests|awards|achievements|summary|profile)\s*(?::\s*(.*))?$/,
+    /^(technical skills|skills|technologies|ky nang|projects|selected projects|personal projects|academic projects|du an|education|hoc van|experience|work experience|professional experience|relevant experience|employment|employment history|work history|internships?|kinh nghiem|kinh nghiem lam viec|certifications|interests|awards|achievements|summary|profile)\s*(?::\s*(.*))?$/,
   );
   if (!m) return null;
   return {
@@ -77,7 +85,9 @@ function sectionHeading(line) {
       ? "skills"
       : /projects|du an/.test(m[1])
         ? "projects"
-        : "other",
+        : /experience|employment|work history|internship|kinh nghiem/.test(m[1])
+          ? "experience"
+          : "other",
     remainder: line.includes(":")
       ? line.slice(line.indexOf(":") + 1).trim()
       : "",
@@ -125,6 +135,145 @@ function parseProjects(lines) {
   flush();
   return out;
 }
+// ---- Work experience ------------------------------------------------------------------------------------------
+// Entries are kept as written: the body (bullets and their wrapped lines) is copied verbatim into `description`,
+// so tense ("currently", "planning to") and team wording ("within a 6-member team") reach the analysis unchanged.
+// Header lines are split into employer / role / period only as a suggestion; the user reviews every field.
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const DATE = `(?:${MONTH}\\s+\\d{4}|\\d{1,2}[/.]\\d{4}|\\d{4})`;
+const PERIOD_RE = new RegExp(
+  `(${DATE}\\s*(?:[–—-]|to)\\s*(?:${DATE}|present|current|now|nay|hien tai)|${DATE})`,
+  "i",
+);
+const ROLE_RE =
+  /\b(intern(ship)?|engineer|developer|programmer|associate|founder|co-founder|cto|ceo|coo|manager|lead|analyst|scientist|researcher|assistant|designer|consultant|architect|officer|specialist|technician|tutor|teacher|teaching|volunteer|member|president|head|director|contractor|freelancer?|trainee|apprentice|administrator|coordinator)\b/i;
+const ORG_RE =
+  /(@|\b(group|club|society|lab|labs|inc|ltd|llc|gmbh|company|corp|corporation|university|college|school|institute|foundation|association|studio|agency|organization|organisation|department|faculty)\b)/i;
+const BULLET_RE = /^[-*•◦▪‣·]\s*/;
+const SENTENCE_END_RE = /[.!?;]["')\]]?$/;
+// A date set apart as its own column ("Example Labs  Jan 2024 – Jun 2024", "Jan 2024 – Jun 2024 | Example Labs"),
+// not a date inside prose ("Shipped the release in Mar 2024", "Release calendar 2023 – 2024"). The whole date or
+// range found by PERIOD_RE must start the line or follow a column separator, and end the line or precede one.
+const COLUMN_BEFORE_RE = /(?:^|\s{2,}|\t|\s*[|｜·,]\s*|\s+[–—]\s+)$/;
+const COLUMN_AFTER_RE = /^(?:$|\s{2,}|\t|\s*[|｜·,]\s*|\s+[–—]\s+)/;
+function columnDated(line) {
+  const m = PERIOD_RE.exec(line);
+  if (!m) return false;
+  return COLUMN_BEFORE_RE.test(line.slice(0, m.index)) && COLUMN_AFTER_RE.test(line.slice(m.index + m[1].length));
+}
+// The previous line plainly continues ("…with retries and", "…finished in", "…Node.js,"), so the next line is its
+// wrapped continuation whatever it looks like.
+const CONTINUES_RE =
+  /(?:[,(/&+–-]|\b(?:and|or|with|for|to|of|the|a|an|in|on|by|at|from|into|using|via|as|that|which|including|across))$/i;
+function splitHeader(line) {
+  return line
+    .split(/\s{2,}|\s+[|｜]\s+|\s+[—–]\s+|\t/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+function parseHeader(headerLines) {
+  let period = null;
+  const lines = [];
+  for (const line of headerLines) {
+    let rest = line;
+    const m = rest.match(PERIOD_RE);
+    let hadPeriod = false;
+    if (m && period === null) {
+      period = m[1].trim();
+      rest = rest.replace(m[1], " ");
+      hadPeriod = true;
+    }
+    lines.push({ line, hadPeriod, parts: splitHeader(rest).filter((p) => !/^[,|–—-]+$/.test(p)) });
+  }
+  const parts = lines.flatMap((l) => l.parts);
+  // A part naming an organisation ("Robotics Group @ Example University", "Chess Club") is not a role, even if it contains a role word.
+  const plainRole = parts.findIndex((p) => ROLE_RE.test(p) && !ORG_RE.test(p));
+  const roleIndex = plainRole >= 0 ? plainRole : parts.findIndex((p) => ROLE_RE.test(p));
+  const role = roleIndex >= 0 ? parts[roleIndex] : null;
+  const others = parts.filter((_, i) => i !== roleIndex);
+  // The first remaining part is taken as the employer. Anything else (usually a location) is not put in a field.
+  const employer = others[0] ?? null;
+  const short = (v) => (v && v.length <= 120 ? v : null);
+  const fields = { employer: short(employer), role: short(role), period: short(period) };
+  const placed = new Set([fields.employer, fields.role].filter(Boolean));
+  // Header lines with text that went into no field are kept, verbatim, at the start of the description.
+  const unplaced = lines.filter((l) => l.parts.some((p) => !placed.has(p)) || (l.hadPeriod && !fields.period)).map((l) => l.line);
+  return { fields, unplaced };
+}
+/**
+ * Splits the Experience section into entries without relying on sentence punctuation.
+ *
+ * A new entry starts only at a short heading-shaped block (1–3 non-bullet lines, not lowercase-initial, no sentence
+ * ending) that carries a date in its own column and some other text, and that is followed by a bullet, a sentence or
+ * the end of the section. A line the previous line plainly continues ("…and", "…in", "…,") never starts an entry.
+ * An undated heading-shaped block that names a role or an organisation is ambiguous: it stays with the current entry,
+ * unchanged, and a specific review warning names it. No text is dropped or invented either way.
+ */
+function parseExperience(lines) {
+  const entries = [];
+  const warnings = [];
+  let header = [],
+    body = [];
+  const flush = () => {
+    if (header.length || body.some((s) => s.trim())) {
+      const { fields, unplaced } = parseHeader(header);
+      const description = [...unplaced, ...body].join("\n").trim();
+      entries.push({
+        ...fields,
+        // With no body text, the header itself is the only description there is.
+        description: description || header.join("\n").trim(),
+      });
+    }
+    header = [];
+    body = [];
+  };
+  const items = lines.map((s) => s.trim()).filter(Boolean);
+  const isBullet = (l) => BULLET_RE.test(l);
+  const headingShaped = (l) => !isBullet(l) && l.length <= 120 && !SENTENCE_END_RE.test(l) && !/^\p{Ll}/u.test(l);
+  const textBesidesDate = (l) => /\p{L}/u.test(l.replace(PERIOD_RE, " ").replace(/[|｜·,–—-]/g, " "));
+  for (let i = 0; i < items.length; i++) {
+    const line = items[i];
+    if (isBullet(line)) {
+      body.push(line);
+      continue;
+    }
+    if (body.length === 0) {
+      // Still in the current entry's heading, unless the line is clearly prose.
+      if (header.length > 0 && !headingShaped(line)) body.push(line);
+      else header.push(line);
+      continue;
+    }
+    const previous = body[body.length - 1];
+    if (CONTINUES_RE.test(previous) || !headingShaped(line)) {
+      body.push(line);
+      continue;
+    }
+    const block = [line];
+    let j = i + 1;
+    while (j < items.length && block.length < 3 && headingShaped(items[j])) block.push(items[j++]);
+    const after = items[j];
+    const cleanEnd = after === undefined || isBullet(after) || !headingShaped(after);
+    const dated =
+      block.some((l) => columnDated(l) && textBesidesDate(l)) ||
+      (block.some(columnDated) && block.some((l) => !columnDated(l)));
+    if (cleanEnd && dated) {
+      flush();
+      header.push(...block);
+    } else {
+      if ((after === undefined || isBullet(after)) && block.some((l) => ROLE_RE.test(l) || ORG_RE.test(l))) {
+        const current = parseHeader(header).fields;
+        const owner = current.employer || current.role || "the previous entry";
+        warnings.push(
+          `Work experience: ${block.map((l) => `“${l}”`).join(" / ")} may begin a separate job, but ${block.length > 1 ? "these lines have" : "this line has"} no dates, so ${block.length > 1 ? "they were" : "it was"} kept in the entry for “${owner}”. Check this entry and split it if needed.`,
+        );
+      }
+      body.push(...block);
+    }
+    i = j - 1;
+  }
+  flush();
+  return { entries, warnings };
+}
 export function draftResume(text) {
   if (!text.trim())
     throw new Error(
@@ -137,7 +286,8 @@ export function draftResume(text) {
   const lines = text.split(/\r?\n/).map((s) => s.trim());
   let active = "other";
   const skillsLines = [],
-    projectLines = [];
+    projectLines = [],
+    experienceLines = [];
   for (const line of lines) {
     const h = sectionHeading(line);
     if (h) {
@@ -147,12 +297,15 @@ export function draftResume(text) {
           ? skillsLines
           : active === "projects"
             ? projectLines
-            : []
+            : active === "experience"
+              ? experienceLines
+              : []
         ).push(h.remainder);
       continue;
     }
     if (active === "skills") skillsLines.push(line);
     if (active === "projects") projectLines.push(line);
+    if (active === "experience") experienceLines.push(line);
   }
   const detected = SKILLS.filter((skill) =>
     new RegExp(
@@ -186,19 +339,30 @@ export function draftResume(text) {
       ),
     ) || "";
   const projects = parseProjects(projectLines);
+  const { entries: experience, warnings: experienceWarnings } =
+    parseExperience(experienceLines);
   return {
     skills,
     education: education.length <= 120 ? education : "",
     projects,
+    experience,
     projectName: projects[0]?.name || "",
     projectDescription: projectLines.join("\n").trim(),
-    warnings: projects.length
-      ? [
-          "Check project boundaries against the full résumé. Add, split or merge entries as needed; extraction is a draft.",
-        ]
-      : [
-          "No project section was recognized. Add any missing projects manually using the full résumé text.",
-        ],
+    warnings: [
+      ...(projects.length
+        ? [
+            "Check project boundaries against the full résumé. Add, split or merge entries as needed; extraction is a draft.",
+          ]
+        : [
+            "No project section was recognized. Add any missing projects manually using the full résumé text.",
+          ]),
+      ...(experience.length
+        ? [
+            "Check each work entry's employer, role and dates; the description keeps the résumé's wording.",
+          ]
+        : []),
+      ...experienceWarnings,
+    ],
   };
 }
 export function buildIntakeRequest(f) {
@@ -295,6 +459,33 @@ export function buildIntakeRequest(f) {
     throw new Error(
       "Combined project text exceeds 40,000 characters. Edit before generating; no text was truncated.",
     );
+  const work = (f.experience ?? []).map((w, i) => {
+    const clean = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const entry = {
+      employer: clean(w.employer),
+      role: clean(w.role),
+      period: clean(w.period),
+      description: (w.description || "").trim(),
+    };
+    if (!entry.employer && !entry.role)
+      throw new Error(`Give work experience ${i + 1} an employer or a role, or remove the empty entry.`);
+    for (const [label, v] of [["employer", entry.employer], ["role", entry.role], ["dates", entry.period]])
+      if (v && v.length > 120)
+        throw new Error(`Work experience ${i + 1}: the ${label} must be at most 120 characters.`);
+    if (!entry.description)
+      throw new Error(`Describe work experience ${i + 1}, or remove the empty entry.`);
+    if (entry.description.length > MAX_WORK_DESCRIPTION_CHARS)
+      throw new Error(
+        `Work experience ${i + 1} exceeds 10,000 characters. Edit or split it; no text was truncated.`,
+      );
+    return entry;
+  });
+  if (work.length > MAX_WORK_ENTRIES)
+    throw new Error(`Use at most ${MAX_WORK_ENTRIES} work experience entries.`);
+  if (workTextSize(work) > MAX_WORK_TEXT_CHARS)
+    throw new Error(
+      "Combined work experience text exceeds 40,000 characters. Edit before generating; no text was truncated.",
+    );
   return {
     kind: "structured",
     mock: false,
@@ -304,6 +495,8 @@ export function buildIntakeRequest(f) {
       target_roles: [f.role.trim()],
       skills,
       existing_projects: projects,
+      // Only when entries exist, so profiles without work experience keep exactly their previous shape.
+      ...(work.length ? { work_experience: work } : {}),
       interests: f.interests
         .split(/[,\n]/)
         .map((s) => s.trim())

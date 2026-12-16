@@ -80,8 +80,12 @@ function commonChecks(report: AnyStructuredReport, ctx: ValidationContext): stri
     for (const r of gap.requirement_ids) if (!reqIds.has(r)) issues.push(`gap ${gap.id} cites unknown requirement "${r}"`);
   }
   for (const cap of report.capabilities) {
-    if (cap.status === "demonstrated_from_user_description" && !cap.profile_evidence.some((e) => e.source === "project")) {
-      issues.push(`capability "${cap.name}" is marked demonstrated without user-described project evidence`);
+    if (
+      cap.status === "demonstrated_from_user_description" &&
+      // Work evidence counts only when its passage describes performed work (older reports record no qualifier).
+      !cap.profile_evidence.some((e) => e.source === "project" || (e.source === "employment" && (e.qualifier ?? "performed") === "performed" && e.shows_capability !== false))
+    ) {
+      issues.push(`capability "${cap.name}" is marked demonstrated without user-described project or performed work evidence`);
     }
   }
 

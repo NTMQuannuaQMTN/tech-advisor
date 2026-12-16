@@ -31,7 +31,14 @@ export interface EvidenceArea {
   capabilities: {
     name: string;
     statusLabel: string;
-    excerpts: { source: "project" | "skill"; sourceName: string | null; text: string }[];
+    excerpts: {
+      source: "project" | "skill" | "employment";
+      sourceName: string | null;
+      text: string;
+      /** Work evidence only: how the source passage qualifies it, and whether an older report lacks the entry ref. */
+      qualifier?: "performed" | "planned" | "uncertain";
+      entryUnrecorded?: boolean;
+    }[];
     excerptsShownAbove: boolean;
     note: string | null;
   }[];
